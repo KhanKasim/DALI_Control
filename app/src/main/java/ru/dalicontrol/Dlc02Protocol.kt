@@ -1,0 +1,53 @@
+package ru.dalicontrol
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+data class LampAddress(val bus: Int, val address: Int, val label: String)
+
+object Dlc02Protocol {
+    // FC23: Read/Write Multiple Registers; bus=1 for A, bus=2 for B.
+    fun readStatus(tx: Int, lamp: LampAddress): ByteArray {
+        val b = ByteArray(21)
+        b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
+        b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
+        b[7] = 0x17
+        b[8] = 0x7D; b[9] = 0x01; b[10] = 0; b[11] = 4
+        b[12] = 0xA4.toByte(); b[13] = 0x11; b[14] = 0; b[15] = 2
+        b[16] = 4; b[17] = 1; b[18] = lamp.bus.toByte()
+        b[19] = lamp.address.toByte(); b[20] = 2
+        return b
+    }
+
+    // FC16: Write Multiple Registers. on=true -> 1, off=false -> 0.
+    fun setLamp(tx: Int, lamp: LampAddress, on: Boolean): ByteArray {
+        val b = ByteArray(22)
+        b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
+        b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
+        b[7] = 0x10; b[8] = 0xA0.toByte(); b[9] = 0x29
+        b[10] = 0; b[11] = 4; b[12] = 8
+        b[13] = 1; b[14] = lamp.bus.toByte(); b[15] = lamp.address.toByte()
+        b[16] = if (on) 1 else 0
+        // Remaining four data bytes are zero.
+        return b
+    }
+
+    data class Status(val on: Boolean, val driverFault: Boolean, val lampFault: Boolean)
+
+    fun parseStatus(reply: ByteArray, expectedTx: Int, lamp: LampAddress): Status {
+        require(reply.size == 17) { "Ожидалось 17 байт, получено ${reply.size}" }
+        val tx = ((reply[0].toInt() and 0xFF) shl 8) or (reply[1].toInt() and 0xFF)
+        require(tx == expectedTx) { "Не совпадает Transaction ID" }
+        require((reply[6].toInt() and 0xFF) == 0xFF) { "Неверный Unit ID" }
+        require((reply[7].toInt() and 0xFF) == 0x17) { "Неожиданный код функции" }
+        require((reply[9].toInt() and 0xFF) == 1) { "DCL-02 вернул ошибку команды" }
+        require((reply[10].toInt() and 0xFF) == lamp.bus) { "Ответ от другой шины" }
+        require((reply[11].toInt() and 0xFF) == lamp.address) { "Ответ от другого адреса" }
+        val bits = reply[13].toInt() and 0xFF
+        return Status(
+            on = (bits and 0x04) != 0,
+            driverFault = (bits and 0x01) != 0,
+            lampFault = (bits and 0x02) != 0
+        )
+    }
+}
