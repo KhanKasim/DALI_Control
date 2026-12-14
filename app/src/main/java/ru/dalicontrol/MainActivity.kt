@@ -94,6 +94,10 @@ class MainActivity : Activity() {
             require((reply[0].toInt() and 0xFF) == (id ushr 8) &&
                     (reply[1].toInt() and 0xFF) == (id and 0xFF)) { "Не совпадает Transaction ID ответа FC16" }
             require((reply[7].toInt() and 0xFF) == 0x10) { "Неверный код функции в ответе FC16" }
+            require((reply[8].toInt() and 0xFF) == 0xA0 &&
+                    (reply[9].toInt() and 0xFF) == 0x29 &&
+                    (reply[10].toInt() and 0xFF) == 0 &&
+                    (reply[11].toInt() and 0xFF) == 4) { "Ответ FC16 не подтверждает нужный диапазон регистров" }
             "Команда ${if (on) "ON" else "OFF"} для ${lamp.label} принята. Нажми СТАТУС для проверки."
         }
     }

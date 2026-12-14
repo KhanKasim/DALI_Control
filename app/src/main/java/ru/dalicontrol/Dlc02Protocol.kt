@@ -21,7 +21,7 @@ object Dlc02Protocol {
 
     // FC16: Write Multiple Registers. on=true -> 1, off=false -> 0.
     fun setLamp(tx: Int, lamp: LampAddress, on: Boolean): ByteArray {
-        val b = ByteArray(22)
+        val b = ByteArray(21)
         b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
         b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
         b[7] = 0x10; b[8] = 0xA0.toByte(); b[9] = 0x29
@@ -40,7 +40,7 @@ object Dlc02Protocol {
         require(tx == expectedTx) { "Не совпадает Transaction ID" }
         require((reply[6].toInt() and 0xFF) == 0xFF) { "Неверный Unit ID" }
         require((reply[7].toInt() and 0xFF) == 0x17) { "Неожиданный код функции" }
-        require((reply[9].toInt() and 0xFF) == 1) { "DCL-02 вернул ошибку команды" }
+        require((reply[12].toInt() and 0xFF) == 1) { "DCL-02 вернул ошибку команды" }
         require((reply[10].toInt() and 0xFF) == lamp.bus) { "Ответ от другой шины" }
         require((reply[11].toInt() and 0xFF) == lamp.address) { "Ответ от другого адреса" }
         val bits = reply[13].toInt() and 0xFF
