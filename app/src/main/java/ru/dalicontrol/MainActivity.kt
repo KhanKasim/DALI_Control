@@ -1,199 +1,522 @@
 package ru.dalicontrol
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Bundle
 import android.graphics.Typeface
+import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.*
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val tx = AtomicInteger(1)
-    private lateinit var host: EditText
+    private lateinit var store: AppConfigStore
+    private lateinit var root: LinearLayout
     private lateinit var log: TextView
-    private val lamps = listOf(
-        LampAddress(1, 0, "A0"), LampAddress(1, 1, "A1"),
-        LampAddress(2, 0, "B0"), LampAddress(2, 1, "B1")
-    )
+    private val lamps = mutableListOf<LampConfig>()
+    private val groups = mutableListOf<GroupConfig>()
+    private val statuses = mutableMapOf<String, String>()
+    private var currentScreen = "home"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
+        store = AppConfigStore(this)
+        lamps.addAll(store.loadLamps())
+        groups.addAll(store.loadGroups())
+        log = TextView(this).apply {
+            text = "Журнал DALI Control готов."
+            textSize = 13f
+            setTextColor(0xFFE0E0E0.toInt())
+        }
+        showHome()
+    }
+
+    private fun baseScreen(titleText: String, backToHome: Boolean = false): LinearLayout {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 24, 20, 16)
+            setPadding(18, 18, 18, 12)
             setBackgroundColor(0xFF20252B.toInt())
         }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val title = TextView(this).apply {
-            text = "DALI CONTROL  /  DIAGNOSTICS 0.2.3"
+            text = titleText
             textSize = 21f
             setTextColor(0xFFFFB74D.toInt())
             typeface = Typeface.DEFAULT_BOLD
         }
-        root.addView(title)
-        val subtitle = TextView(this).apply {
-            text = "Mean Well DCL-02 • Modbus TCP • FC16 HEX log"
-            textSize = 14f
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        if (backToHome) {
+            val back = Button(this).apply {
+                text = "НАЗАД"
+                setOnClickListener { showHome() }
+            }
+            header.addView(back)
+        }
+        root.addView(header)
+        setContentView(root)
+        return root
+    }
+
+    private fun addScroll(parent: LinearLayout): LinearLayout {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 10, 0, 10)
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        parent.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return content
+    }
+
+    private fun section(parent: LinearLayout, text: String) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = 16f
+            setTextColor(0xFFFFB74D.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 14, 0, 7)
+        })
+    }
+
+    private fun label(parent: LinearLayout, text: String, size: Float = 14f) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = size
             setTextColor(0xFFE0E0E0.toInt())
+            setPadding(0, 4, 0, 4)
+        })
+    }
+
+    private fun actionButton(text: String, action: () -> Unit): Button =
+        Button(this).apply { this.text = text; setOnClickListener { action() } }
+
+    private fun showHome() {
+        currentScreen = "home"
+        val page = baseScreen("DALI CONTROL", false)
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(TextView(this).apply {
+            text = "MEAN WELL DCL-02  •  Modbus TCP"
+            textSize = 12f
+            setTextColor(0xFFB0BEC5.toInt())
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(actionButton("⚙") { showServiceMenu() })
+        page.addView(top)
+        val content = addScroll(page)
+
+        val visibleGroups = groups.filter { it.showOnHome }
+        val visibleLamps = lamps.filter { it.showOnHome }
+        if (visibleGroups.isEmpty() && visibleLamps.isEmpty()) {
+            label(content, "На главном экране пока ничего нет.")
+            label(content, "Откройте ⚙ → Светильники или Группы и отметьте нужные строки галочками.")
         }
-        root.addView(subtitle)
-        host = EditText(this).apply {
-            setSingleLine(true)
-            setText("192.168.100.176")
-            hint = "IP контроллера"
+
+        visibleGroups.forEach { group ->
+            section(content, "ГРУППА  •  ${group.name}")
+            val members = lamps.filter { it.key in group.lampKeys }
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            controls.addView(actionButton("ВСЕ ON") { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(actionButton("ВСЕ OFF") { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(actionButton("ОПРОС") { members.forEach { readLamp(it) } }, LinearLayout.LayoutParams(0, -2, 1f))
+            content.addView(controls)
+            if (members.isEmpty()) label(content, "В группе пока нет светильников.")
+            members.forEach { addHomeLampRow(content, it, true) }
+        }
+
+        if (visibleLamps.isNotEmpty()) section(content, "ОТДЕЛЬНЫЕ СВЕТИЛЬНИКИ")
+        visibleLamps.forEach { addHomeLampRow(content, it, false) }
+    }
+
+    private fun addHomeLampRow(parent: LinearLayout, lamp: LampConfig, inGroup: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 3, 0, 3)
+        }
+        val state = statuses[lamp.key] ?: "—"
+        row.addView(TextView(this).apply {
+            text = "${lamp.label}   $state"
+            textSize = 16f
             setTextColor(0xFFFFFFFF.toInt())
-            setHintTextColor(0xFFAAAAAA.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionButton("СТАТУС") { readLamp(lamp) })
+        row.addView(actionButton("ON") { setLamp(lamp, true) })
+        row.addView(actionButton("OFF") { setLamp(lamp, false) })
+        parent.addView(row)
+    }
+
+    private fun showServiceMenu() {
+        currentScreen = "service"
+        val page = baseScreen("СЕРВИСНОЕ МЕНЮ", true)
+        val content = addScroll(page)
+        listOf(
+            "Подключение" to { showConnection() },
+            "Светильники" to { showLampTable() },
+            "Группы" to { showGroupTable() },
+            "Журнал" to { showJournal() },
+            "Диагностика" to { showDiagnostics() }
+        ).forEach { (name, action) ->
+            content.addView(actionButton(name.uppercase()) { action() }, LinearLayout.LayoutParams(-1, -2))
         }
-        root.addView(host)
-        lamps.forEach { lamp ->
+    }
+
+    private fun showConnection() {
+        currentScreen = "connection"
+        val page = baseScreen("ПОДКЛЮЧЕНИЕ", true)
+        val content = addScroll(page)
+        label(content, "IP-адрес контроллера")
+        val host = EditText(this).apply {
+            setSingleLine(true); setText(store.host()); setTextColor(0xFFFFFFFF.toInt())
+        }
+        content.addView(host)
+        label(content, "TCP-порт")
+        val port = EditText(this).apply {
+            setSingleLine(true); inputType = 2; setText(store.port().toString()); setTextColor(0xFFFFFFFF.toInt())
+        }
+        content.addView(port)
+        label(content, "Unit ID: 255 (0xFF) — фиксированное значение протокола.")
+        content.addView(actionButton("СОХРАНИТЬ") {
+            val p = port.text.toString().toIntOrNull()
+            if (host.text.toString().trim().isEmpty() || p == null || p !in 1..65535) {
+                toast("Проверьте IP и порт.")
+            } else {
+                store.saveConnection(host.text.toString().trim(), p!!)
+                toast("Параметры подключения сохранены.")
+            }
+        })
+        content.addView(actionButton("ПРОВЕРИТЬ СВЯЗЬ (A0)") {
+            val p = port.text.toString().toIntOrNull()
+            if (p == null || p !in 1..65535 || host.text.toString().trim().isEmpty()) {
+                toast("Проверьте IP и порт.")
+            } else {
+                store.saveConnection(host.text.toString().trim(), p!!)
+                readLamp(lamps.firstOrNull { it.label == "A0" } ?: LampConfig(1, 0))
+            }
+        })
+    }
+
+    private fun showLampTable() {
+        currentScreen = "lamps"
+        val page = baseScreen("СВЕТИЛЬНИКИ", true)
+        val content = addScroll(page)
+        label(content, "Светильник  |  Группа  |  На главном")
+        lamps.toList().forEach { lamp ->
             val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 7, 0, 7)
+            }
+            val groupsText = groups.filter { it.id in lamp.groupIds }.joinToString(", ") { it.name }.ifBlank { "—" }
+            label(row, "${lamp.label}     $groupsText")
+            val controls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val name = TextView(this).apply {
-                text = lamp.label
-                textSize = 18f
+            val visible = CheckBox(this).apply {
+                text = "На главном"
+                isChecked = lamp.showOnHome
                 setTextColor(0xFFFFFFFF.toInt())
-                typeface = Typeface.DEFAULT_BOLD
-            }
-            row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
-            val read = Button(this).apply {
-                text = "СТАТУС"
-                setOnClickListener { readLamp(lamp) }
-            }
-            val on = Button(this).apply {
-                text = "ON"
-                setOnClickListener { setLamp(lamp, true) }
-            }
-            val off = Button(this).apply {
-                text = "OFF"
-                setOnClickListener { setLamp(lamp, false) }
-            }
-            row.addView(read)
-            row.addView(on)
-            row.addView(off)
-            root.addView(row)
-        }
-        log = TextView(this).apply {
-            text = "Готово. Проверь IP и подключение к Wi-Fi контроллера."
-            textSize = 14f
-            setTextColor(0xFFE0E0E0.toInt())
-        }
-        val copyLog = Button(this).apply {
-            text = "КОПИРОВАТЬ ЖУРНАЛ"
-            setOnClickListener {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("DALI Control diagnostic log", log.text))
-                Toast.makeText(this@MainActivity, "Журнал скопирован. Вставь его в чат.", Toast.LENGTH_LONG).show()
-            }
-        }
-        root.addView(copyLog, LinearLayout.LayoutParams(-1, -2))
-
-        val scroll = ScrollView(this).apply { addView(log) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-    }
-
-    private fun readLamp(lamp: LampAddress) {
-        runNetwork("Чтение ${lamp.label}") {
-            val id = nextTx()
-            val request = Dlc02Protocol.readStatus(id, lamp)
-            val reply = ModbusTcp(host.text.toString().trim()).exchange(request)
-            val s = Dlc02Protocol.parseStatus(reply, id, lamp)
-            "${lamp.label}: ${if (s.on) "ВКЛ" else "ВЫКЛ"}; авария драйвера=${s.driverFault}; авария лампы=${s.lampFault}"
-        }
-    }
-
-    private fun setLamp(lamp: LampAddress, on: Boolean) {
-        runNetwork("Команда ${lamp.label}") {
-            val id = nextTx()
-            val request = Dlc02Protocol.setLamp(id, lamp, on)
-            val requestHex = request.toHex()
-            val reply = try {
-                ModbusTcp(host.text.toString().trim()).exchange(request)
-            } catch (e: Exception) {
-                return@runNetwork buildString {
-                    append("FC16 ${lamp.label} ${if (on) "ON" else "OFF"}: ошибка обмена\n")
-                    append("TX: $id\nREQ: $requestHex\n")
-                    append("ОШИБКА СОЕДИНЕНИЯ: ${e.message ?: e.javaClass.simpleName}")
+                setOnCheckedChangeListener { _, checked ->
+                    updateLamp(lamp.key) { it.copy(showOnHome = checked) }
+                    showLampTable()
                 }
             }
-
-            val responseHex = reply.toHex()
-            val diagnosis = diagnoseFc16Reply(reply, id)
-            buildString {
-                append("FC16 ${lamp.label} ${if (on) "ON" else "OFF"}: $diagnosis\n")
-                append("TX: $id\nREQ (${request.size} байт): $requestHex\n")
-                append("RESP (${reply.size} байт): $responseHex")
-            }
+            controls.addView(visible, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(actionButton("УДАЛИТЬ") { confirmDeleteLamp(lamp) })
+            row.addView(controls)
+            content.addView(row)
+            content.addView(View(this).apply { setBackgroundColor(0xFF45515C.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
+        content.addView(actionButton("＋ ДОБАВИТЬ СВЕТИЛЬНИК") { showAddLampDialog() }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun showAddLampDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+        }
+        val bus = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Шина A", "Шина B"))
+        }
+        val address = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, (0..63).map { it.toString() })
+        }
+        panel.addView(TextView(this).apply { text = "Шина" }); panel.addView(bus)
+        panel.addView(TextView(this).apply { text = "Адрес (0–63)" }); panel.addView(address)
+        AlertDialog.Builder(this)
+            .setTitle("Добавить светильник")
+            .setView(panel)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Добавить") { _, _ ->
+                val busId = if (bus.selectedItemPosition == 0) 1 else 2
+                val addr = address.selectedItemPosition
+                if (lamps.any { it.bus == busId && it.address == addr }) {
+                    toast("Такой адрес уже добавлен.")
+                } else {
+                    lamps.add(LampConfig(busId, addr))
+                    persist()
+                    showLampTable()
+                }
+            }.show()
+    }
+
+    private fun confirmDeleteLamp(lamp: LampConfig) {
+        AlertDialog.Builder(this)
+            .setMessage("Удалить ${lamp.label}? Светильник также будет исключён из групп.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Удалить") { _, _ ->
+                lamps.removeAll { it.key == lamp.key }
+                groups.indices.forEach { i -> groups[i] = groups[i].copy(lampKeys = groups[i].lampKeys - lamp.key) }
+                persist()
+                showLampTable()
+            }.show()
+    }
+
+    private fun showGroupTable() {
+        currentScreen = "groups"
+        val page = baseScreen("ГРУППЫ", true)
+        val content = addScroll(page)
+        label(content, "Группа  |  Состав  |  На главном")
+        groups.toList().forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
+            val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
+            label(row, "${group.name}     $members")
+            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val visible = CheckBox(this).apply {
+                text = "На главном"; isChecked = group.showOnHome; setTextColor(0xFFFFFFFF.toInt())
+                setOnCheckedChangeListener { _, checked ->
+                    updateGroup(group.id) { it.copy(showOnHome = checked) }
+                    showGroupTable()
+                }
+            }
+            controls.addView(visible, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(actionButton("СОСТАВ") { showGroupMembersDialog(group) })
+            controls.addView(actionButton("ИМЯ") { showRenameGroupDialog(group) })
+            controls.addView(actionButton("УДАЛИТЬ") { confirmDeleteGroup(group) })
+            row.addView(controls); content.addView(row)
+            content.addView(View(this).apply { setBackgroundColor(0xFF45515C.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+        content.addView(actionButton("＋ СОЗДАТЬ ГРУППУ") { showCreateGroupDialog() }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun showCreateGroupDialog() {
+        val input = EditText(this).apply { hint = "Название группы"; setTextColor(0xFFFFFFFF.toInt()) }
+        AlertDialog.Builder(this)
+            .setTitle("Новая группа")
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Далее") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) toast("Введите название группы.")
+                else if (groups.any { it.name.equals(name, true) }) toast("Группа с таким названием уже есть.")
+                else {
+                    val group = GroupConfig(UUID.randomUUID().toString(), name)
+                    groups.add(group)
+                    persist()
+                    showGroupMembersDialog(group)
+                }
+            }.show()
+    }
+
+    private fun showGroupMembersDialog(group: GroupConfig) {
+        if (lamps.isEmpty()) { toast("Сначала добавьте светильники."); return }
+        val labels = lamps.map { it.label }.toTypedArray()
+        val checked = BooleanArray(lamps.size) { lamps[it].key in group.lampKeys }
+        AlertDialog.Builder(this)
+            .setTitle("Состав группы: ${group.name}")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val selected = lamps.indices.filter { checked[it] }.map { lamps[it].key }.toSet()
+                updateGroup(group.id) { it.copy(lampKeys = selected) }
+                syncLampGroupIds()
+                persist()
+                showGroupTable()
+            }.show()
+    }
+
+    private fun showRenameGroupDialog(group: GroupConfig) {
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText(group.name)
+            setTextColor(0xFFFFFFFF.toInt())
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Переименовать группу")
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) toast("Введите название группы.")
+                else if (groups.any { it.id != group.id && it.name.equals(name, true) }) toast("Такое название уже используется.")
+                else {
+                    updateGroup(group.id) { it.copy(name = name) }
+                    showGroupTable()
+                }
+            }.show()
+    }
+
+    private fun confirmDeleteGroup(group: GroupConfig) {
+        AlertDialog.Builder(this)
+            .setMessage("Удалить группу «${group.name}»?")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Удалить") { _, _ ->
+                groups.removeAll { it.id == group.id }
+                syncLampGroupIds()
+                persist()
+                showGroupTable()
+            }.show()
+    }
+
+    private fun syncLampGroupIds() {
+        lamps.indices.forEach { i ->
+            lamps[i] = lamps[i].copy(groupIds = groups.filter { lamps[i].key in it.lampKeys }.map { it.id }.toSet())
+        }
+    }
+
+    private fun updateLamp(key: String, transform: (LampConfig) -> LampConfig) {
+        val i = lamps.indexOfFirst { it.key == key }
+        if (i >= 0) lamps[i] = transform(lamps[i])
+        persist()
+    }
+
+    private fun updateGroup(id: String, transform: (GroupConfig) -> GroupConfig) {
+        val i = groups.indexOfFirst { it.id == id }
+        if (i >= 0) groups[i] = transform(groups[i])
+        persist()
+    }
+
+    private fun persist() = store.save(lamps, groups)
+
+    private fun showJournal() {
+        currentScreen = "journal"
+        val page = baseScreen("ЖУРНАЛ", true)
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(actionButton("КОПИРОВАТЬ") { copyLog() }, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(actionButton("ОЧИСТИТЬ") {
+            log.text = "Журнал очищен."
+            showJournal()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(controls)
+        val scroll = ScrollView(this).apply { addView(log) }
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun showDiagnostics() {
+        currentScreen = "diagnostics"
+        val page = baseScreen("ДИАГНОСТИКА", true)
+        val content = addScroll(page)
+        label(content, "DALI Control • версия 0.3.0")
+        label(content, "Контроллер: Mean Well DCL-02")
+        label(content, "Протокол: Modbus TCP")
+        label(content, "FC16: управление ON/OFF, регистры 41001–41004")
+        label(content, "FC23: чтение статуса")
+        label(content, "Unit ID: 255 (0xFF)")
+        label(content, "Количество светильников: ${lamps.size}")
+        label(content, "Количество групп: ${groups.size}")
+        label(content, "Диагностика аварий светильников будет добавлена отдельно.")
+        content.addView(actionButton("ОТКРЫТЬ ЖУРНАЛ") { showJournal() })
+    }
+
+    private fun readLamp(lamp: LampConfig) {
+        val address = lamp.protocolAddress()
+        runNetwork("Чтение ${lamp.label}") {
+            val id = nextTx()
+            val request = Dlc02Protocol.readStatus(id, address)
+            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+            val status = Dlc02Protocol.parseStatus(reply, id, address)
+            val value = if (status.on) "ВКЛ" else "ВЫКЛ"
+            runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
+            "${lamp.label}: $value"
+        }
+    }
+
+    private fun setLamp(lamp: LampConfig, on: Boolean) {
+        runNetwork("Команда ${lamp.label}") {
+            val id = nextTx()
+            val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
+            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+            val diagnosis = diagnoseFc16Reply(reply, id)
+            if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                val statusId = nextTx()
+                val status = Dlc02Protocol.parseStatus(
+                    ModbusTcp(store.host(), store.port()).exchange(Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())),
+                    statusId, lamp.protocolAddress()
+                )
+                val value = if (status.on) "ВКЛ" else "ВЫКЛ"
+                runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
+                "${lamp.label}: $diagnosis; статус после команды: $value"
+            } else "${lamp.label}: $diagnosis"
+        }
+    }
+
+    private fun setGroup(group: GroupConfig, on: Boolean) {
+        val members = lamps.filter { it.key in group.lampKeys }
+        if (members.isEmpty()) { toast("В группе нет светильников."); return }
+        runNetwork("Группа ${group.name}: ${if (on) "ON" else "OFF"}") {
+            val results = members.map { lamp ->
+                val id = nextTx()
+                val reply = ModbusTcp(store.host(), store.port()).exchange(
+                    Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
+                )
+                "${lamp.label}: ${diagnoseFc16Reply(reply, id)}"
+            }
+            results.joinToString("\n")
+        }
+    }
+
+    private fun refreshHomeIfVisible() {
+        if (currentScreen == "home") showHome()
     }
 
     private fun diagnoseFc16Reply(reply: ByteArray, expectedTx: Int): String {
         if (reply.size < 8) return "Слишком короткий ответ Modbus TCP"
-
         val txId = u16(reply, 0)
         val protocolId = u16(reply, 2)
         val mbapLength = u16(reply, 4)
         val unitId = reply[6].toInt() and 0xFF
         val function = reply[7].toInt() and 0xFF
-
         if (txId != expectedTx) return "ОШИБКА: Transaction ID ответа $txId, ожидался $expectedTx"
         if (protocolId != 0) return "ОШИБКА: Protocol ID=$protocolId, ожидался 0"
-        if (mbapLength != reply.size - 6) {
-            return "ОШИБКА: MBAP Length=$mbapLength, фактическая длина=${reply.size - 6}"
-        }
-        if (unitId != 0xFF) return "ОШИБКА: Unit ID=0x${unitId.toString(16).uppercase()}, ожидался FF"
-
+        if (mbapLength != reply.size - 6) return "ОШИБКА: неверная MBAP Length"
+        if (unitId != 0xFF) return "ОШИБКА: Unit ID не FF"
         if (function == 0x90) {
-            val exceptionCode = if (reply.size >= 9) reply[8].toInt() and 0xFF else -1
-            return "MODBUS EXCEPTION: FC16 отклонена; код ${exceptionCode.describeModbusException()}"
+            val code = if (reply.size >= 9) reply[8].toInt() and 0xFF else -1
+            return "MODBUS EXCEPTION: код ${code.describeModbusException()}"
         }
-        if (function != 0x10) {
-            return "ОШИБКА: код функции ответа 0x${function.toString(16).uppercase()}, ожидался 0x10"
-        }
-        if (reply.size != 12) return "ОШИБКА: обычный ответ FC16 должен быть 12 байт"
-        if ((reply[8].toInt() and 0xFF) != 0xA0 ||
-            (reply[9].toInt() and 0xFF) != 0x29 ||
-            u16(reply, 10) != 4
-        ) {
+        if (function != 0x10) return "ОШИБКА: код функции не 0x10"
+        if (reply.size != 12 || (reply[8].toInt() and 0xFF) != 0xA0 ||
+            (reply[9].toInt() and 0xFF) != 0x29 || u16(reply, 10) != 4) {
             return "ОШИБКА: ответ не подтверждает регистры 0xA029, количество 4"
         }
-        return "ПОДТВЕРЖДЕНО: контроллер принял запись регистров 0xA029–0xA02C"
+        return "ПОДТВЕРЖДЕНО: запись регистров 0xA029–0xA02C принята"
     }
 
-    private fun Int.describeModbusException(): String {
-        val meaning = when (this) {
-            1 -> "01 (Illegal Function — недопустимая функция)"
-            2 -> "02 (Illegal Data Address — недопустимый адрес данных)"
-            3 -> "03 (Illegal Data Value — недопустимое значение данных)"
-            4 -> "04 (Slave Device Failure — внутренняя ошибка устройства)"
-            5 -> "05 (Acknowledge — команда принята, обработка продолжается)"
-            6 -> "06 (Slave Device Busy — устройство занято)"
-            10 -> "0A (Gateway Path Unavailable — путь шлюза недоступен)"
-            11 -> "0B (Gateway Target Failed to Respond — целевое устройство не ответило)"
-            -1 -> "не удалось прочитать"
-            else -> "0x${toString(16).uppercase().padStart(2, '0')} (неизвестный код)"
-        }
-        return meaning
+    private fun Int.describeModbusException(): String = when (this) {
+        1 -> "01 (Illegal Function)"
+        2 -> "02 (Illegal Data Address)"
+        3 -> "03 (Illegal Data Value)"
+        4 -> "04 (Slave Device Failure)"
+        5 -> "05 (Acknowledge)"
+        6 -> "06 (Slave Device Busy)"
+        10 -> "0A (Gateway Path Unavailable)"
+        11 -> "0B (Gateway Target Failed to Respond)"
+        -1 -> "не удалось прочитать"
+        else -> "0x${toString(16).uppercase().padStart(2, '0')}"
     }
 
-    private fun u16(bytes: ByteArray, offset: Int): Int =
-        ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
-
-    private fun ByteArray.toHex(): String =
-        joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
-
-    private fun runNetwork(label: String, task: () -> String) {
-        append("$label: выполняется…")
+    private fun runNetwork(title: String, task: () -> String) {
+        append("$title: выполняется…")
         worker.execute {
-            val result = try {
-                task()
-            } catch (e: Exception) {
+            val result = try { task() } catch (e: Exception) {
                 "ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
             }
             runOnUiThread { append(result) }
@@ -201,9 +524,18 @@ class MainActivity : Activity() {
     }
 
     private fun append(message: String) {
-        log.append("\n\n$message")
+        runOnUiThread { log.append("\n\n$message") }
     }
 
+    private fun copyLog() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("DALI Control journal", log.text))
+        toast("Журнал скопирован.")
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private fun u16(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
     private fun nextTx(): Int = tx.updateAndGet { if (it >= 65535) 1 else it + 1 }
 
     override fun onDestroy() {
