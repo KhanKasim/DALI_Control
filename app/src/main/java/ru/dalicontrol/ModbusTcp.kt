@@ -86,7 +86,7 @@ class ModbusTcp(private val host: String, private val port: Int = 502) {
     companion object {
         private const val CONNECT_TIMEOUT_MS = 2500
         private const val READ_TIMEOUT_MS = 2500
-        private const val MIN_REQUEST_INTERVAL_MS = 110L
+        private const val MIN_REQUEST_INTERVAL_MS = 100L
         @Volatile private var lastRequestNanos: Long = 0L
 
         @Synchronized
