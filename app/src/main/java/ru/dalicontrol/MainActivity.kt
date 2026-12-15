@@ -125,7 +125,7 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(0xFFB0BEC5.toInt())
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(actionButton("⚙") { showServiceMenu() })
+        top.addView(actionButton("⚙") { requestServiceAccess() })
         page.addView(top)
         val content = addScroll(page)
 
@@ -136,8 +136,6 @@ class MainActivity : Activity() {
 
         addGroupHeader(content, "ВСЕ", "system:all", sortedLamps)
         val allControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val allOn = sortedLamps.isNotEmpty() && sortedLamps.all { statuses[it.key] == true }
-        val allOff = sortedLamps.isNotEmpty() && sortedLamps.all { statuses[it.key] == false }
         val neutral = 0xFF455A64.toInt()
         val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
         allControls.addView(stateButton("ON", false, neutral) {
@@ -146,8 +144,8 @@ class MainActivity : Activity() {
         allControls.addView(stateButton("OFF", false, neutral) {
             setGroup(allGroup, false)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        allControls.addView(actionButton("ОПРОС") { readAllLamps(sortedLamps) }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(allControls)
+        addDimmingControls(content) { percent -> setGroupBrightness(allGroup, percent) }
 
         visibleGroups.forEach { group ->
             val members = sortedLamps.filter { it.key in group.lampKeys }
@@ -157,6 +155,7 @@ class MainActivity : Activity() {
             controls.addView(stateButton("ON", false, neutral) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
             controls.addView(stateButton("OFF", false, neutral) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(controls)
+            addDimmingControls(content) { percent -> setGroupBrightness(group, percent) }
             if (members.isEmpty()) label(content, "В группе пока нет светильников.")
         }
 
@@ -224,11 +223,19 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(actionButton("СТАТУС") { readLamp(lamp) })
-        val state = statuses[lamp.key]
-        row.addView(stateButton("ON", state == true, 0xFF2E7D32.toInt()) { setLamp(lamp, true) })
-        row.addView(stateButton("OFF", state == false, 0xFFC62828.toInt()) { setLamp(lamp, false) })
+        row.addView(stateButton("ВКЛ", false, 0xFF455A64.toInt()) { setLamp(lamp, true) })
+        row.addView(stateButton("ВЫКЛ", false, 0xFF455A64.toInt()) { setLamp(lamp, false) })
         parent.addView(row)
+        addDimmingControls(parent) { percent -> setLampBrightness(lamp, percent) }
+    }
+
+    private fun addDimmingControls(parent: LinearLayout, action: (Int) -> Unit) {
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        listOf("ВЫКЛ" to -1, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, value) ->
+            controls.addView(actionButton(caption) { action(value) },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 2; rightMargin = 2 })
+        }
+        parent.addView(controls)
     }
 
     private fun stateButton(text: String, active: Boolean, activeColor: Int, inactiveColor: Int = 0xFF455A64.toInt(), action: () -> Unit): Button =
@@ -238,6 +245,66 @@ class MainActivity : Activity() {
             )
             setTextColor(0xFFFFFFFF.toInt())
         }
+
+    private fun requestServiceAccess() {
+        val security = getSharedPreferences("dali_security", MODE_PRIVATE)
+        if (!security.contains("password_hash")) { showPasswordSetup(); return }
+        val input = EditText(this).apply { inputType = 129; hint = "Пароль"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Доступ к настройкам").setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Войти") { _, _ ->
+                if (verifyPassword(input.text.toString())) showServiceMenu() else toast("Неверный пароль.")
+            }.show()
+    }
+
+    private fun showPasswordSetup() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val first = EditText(this).apply { inputType = 129; hint = "Новый пароль"; setSingleLine(true) }
+        val second = EditText(this).apply { inputType = 129; hint = "Повторите пароль"; setSingleLine(true) }
+        panel.addView(first); panel.addView(second)
+        AlertDialog.Builder(this).setTitle("Создание пароля")
+            .setMessage("Задайте пароль для сервисного меню (не менее 4 символов).")
+            .setView(panel).setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val a = first.text.toString(); val b = second.text.toString()
+                if (a.length < 4) toast("Пароль должен содержать не менее 4 символов.")
+                else if (a != b) toast("Пароли не совпадают.")
+                else { savePassword(a); toast("Пароль сохранён."); showServiceMenu() }
+            }.show()
+    }
+
+    private fun showPasswordChange() {
+        val current = EditText(this).apply { inputType = 129; hint = "Текущий пароль"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Смена пароля").setView(current)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Продолжить") { _, _ ->
+                if (verifyPassword(current.text.toString())) showPasswordSetup() else toast("Неверный текущий пароль.")
+            }.show()
+    }
+
+    private fun savePassword(password: String) {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, 120000, 256)
+        val hash = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        spec.clearPassword()
+        getSharedPreferences("dali_security", MODE_PRIVATE).edit()
+            .putString("password_salt", android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
+            .putString("password_hash", android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP)).apply()
+    }
+
+    private fun verifyPassword(password: String): Boolean {
+        val prefs = getSharedPreferences("dali_security", MODE_PRIVATE)
+        val saltText = prefs.getString("password_salt", null) ?: return false
+        val hashText = prefs.getString("password_hash", null) ?: return false
+        return try {
+            val salt = android.util.Base64.decode(saltText, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(hashText, android.util.Base64.NO_WRAP)
+            val spec = javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, 120000, 256)
+            val actual = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            spec.clearPassword()
+            java.security.MessageDigest.isEqual(expected, actual)
+        } catch (_: Exception) { false }
+    }
 
     private fun showServiceMenu() {
         currentScreen = "service"
@@ -249,7 +316,8 @@ class MainActivity : Activity() {
             "Светильники" to { showLampTable() },
             "Группы" to { showGroupTable() },
             "Журнал" to { showJournal() },
-            "Диагностика" to { showDiagnostics() }
+            "Диагностика" to { showDiagnostics() },
+            "Сменить пароль" to { showPasswordChange() }
         ).forEach { (name, action) ->
             content.addView(actionButton(name.uppercase()) { action() }, LinearLayout.LayoutParams(-1, -2))
         }
@@ -300,15 +368,6 @@ class MainActivity : Activity() {
             } else {
                 store.saveConnection(host.text.toString().trim(), p!!)
                 toast("Параметры подключения сохранены.")
-            }
-        })
-        content.addView(actionButton("ПРОВЕРИТЬ СВЯЗЬ (A0)") {
-            val p = port.text.toString().toIntOrNull()
-            if (p == null || p !in 1..65535 || host.text.toString().trim().isEmpty()) {
-                toast("Проверьте IP и порт.")
-            } else {
-                store.saveConnection(host.text.toString().trim(), p!!)
-                readLamp(lamps.firstOrNull { it.label == "A0" } ?: LampConfig(1, 0))
             }
         })
     }
@@ -543,7 +602,7 @@ class MainActivity : Activity() {
         currentScreen = "diagnostics"
         val page = baseScreen("ДИАГНОСТИКА", true)
         val content = addScroll(page)
-        label(content, "DALI Control • версия 0.3.3")
+        label(content, "DALI Control • версия 0.3.8")
         label(content, "Контроллер: Mean Well DCL-02")
         label(content, "Протокол: Modbus TCP")
         label(content, "FC16: управление ON/OFF, регистры 41001–41004")
@@ -553,38 +612,6 @@ class MainActivity : Activity() {
         label(content, "Количество групп: ${groups.size}")
         label(content, "Диагностика аварий светильников будет добавлена отдельно.")
         content.addView(actionButton("ОТКРЫТЬ ЖУРНАЛ") { showJournal() })
-    }
-
-    private fun readLamp(lamp: LampConfig) {
-        val address = lamp.protocolAddress()
-        runNetwork("Чтение ${lamp.label}") {
-            val id = nextTx()
-            val request = Dlc02Protocol.readStatus(id, address)
-            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
-            val status = Dlc02Protocol.parseStatus(reply, id, address)
-            val value = status.on
-            runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-            "${lamp.label}: ${if (value) "ВКЛ" else "ВЫКЛ"}\nFC23 TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
-        }
-    }
-
-    private fun readAllLamps(targets: List<LampConfig>) {
-        if (targets.isEmpty()) { toast("Нет светильников для опроса."); return }
-        runNetwork("Опрос светильников: ${targets.size}") {
-            val results = targets.map { lamp ->
-                try {
-                    val id = nextTx()
-                    val request = Dlc02Protocol.readStatus(id, lamp.protocolAddress())
-                    val reply = ModbusTcp(store.host(), store.port()).exchange(request)
-                    val status = Dlc02Protocol.parseStatus(reply, id, lamp.protocolAddress())
-                    runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
-                    "${lamp.label}: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
-                } catch (e: Exception) {
-                    "${lamp.label}: ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
-                }
-            }
-            results.joinToString("\n")
-        }
     }
 
     private fun setLamp(lamp: LampConfig, on: Boolean) {
@@ -606,6 +633,70 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun setLampBrightness(lamp: LampConfig, percent: Int) {
+        if (percent == -1) { setLamp(lamp, false); return }
+        if (percent == 100) { setLamp(lamp, true); return }
+        runNetwork("Яркость ${lamp.label}: $percent%") {
+            val id = nextTx()
+            val request = Dlc02Protocol.setBrightness(id, lamp.protocolAddress(), percent)
+            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+            val diagnosis = diagnoseFc16Reply(reply, id)
+            val exchangeLog = "TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+            if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                val statusId = nextTx()
+                val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
+                val statusReply = ModbusTcp(store.host(), store.port()).exchange(statusRequest)
+                val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
+                runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
+                "${lamp.label}: яркость $percent% принята; состояние: ${if (status.on) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
+            } else "${lamp.label}: $diagnosis\n$exchangeLog"
+        }
+    }
+
+    private fun setGroupBrightness(group: GroupConfig, percent: Int) {
+        if (percent == -1) { setGroup(group, false); return }
+        if (percent == 100) { setGroup(group, true); return }
+        val members = lamps.filter { it.key in group.lampKeys }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
+        if (members.isEmpty()) { toast("В группе нет светильников."); return }
+        activeGroupOperations.add(group.id)
+        refreshHomeIfVisible()
+        runNetwork("Яркость группы ${group.name}: $percent%", onComplete = {
+            activeGroupOperations.remove(group.id)
+            refreshHomeIfVisible()
+        }) {
+            val commands = members.map { lamp ->
+                val commandId = nextTx(); val statusId = nextTx()
+                Triple(lamp, commandId, Triple(Dlc02Protocol.setBrightness(commandId, lamp.protocolAddress(), percent),
+                    Dlc02Protocol.readStatus(statusId, lamp.protocolAddress()), statusId))
+            }
+            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(commands.flatMap { listOf(it.third.first, it.third.second) })
+            val output = mutableListOf<String>()
+            val statusUpdates = mutableMapOf<String, Boolean>()
+            commands.forEachIndexed { index, command ->
+                val lamp = command.first
+                val writeResult = exchanges.getOrNull(index * 2)
+                val statusResult = exchanges.getOrNull(index * 2 + 1)
+                val writeReply = writeResult?.response
+                if (writeReply == null) output.add("${lamp.label}: ошибка записи: ${writeResult?.error ?: "ответ не получен"}")
+                else {
+                    val diagnosis = diagnoseFc16Reply(writeReply, command.second)
+                    var line = "${lamp.label}: $diagnosis"
+                    if (diagnosis.startsWith("ПОДТВЕРЖДЕНО") && statusResult?.response != null) {
+                        try {
+                            val status = Dlc02Protocol.parseStatus(statusResult.response, command.third.third, lamp.protocolAddress())
+                            statusUpdates[lamp.key] = status.on
+                            line += "; состояние: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
+                        } catch (e: Exception) { line += "; ошибка чтения статуса: ${e.message}" }
+                    }
+                    line += "\nFC16 REQ: ${command.third.first.toHex()}\nFC16 RESP: ${writeReply.toHex()}"
+                    if (statusResult?.response != null) line += "\nFC23 REQ: ${command.third.second.toHex()}\nFC23 RESP: ${statusResult.response.toHex()}"
+                    output.add(line)
+                }
+            }
+            runOnUiThread { statuses.putAll(statusUpdates); refreshHomeIfVisible() }
+            output.joinToString("\n\n")
+        }
+    }
     private fun setGroup(group: GroupConfig, on: Boolean) {
         val members = lamps.filter { it.key in group.lampKeys }
             .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
