@@ -435,7 +435,7 @@ class MainActivity : Activity() {
             val status = Dlc02Protocol.parseStatus(reply, id, address)
             val value = if (status.on) "ВКЛ" else "ВЫКЛ"
             runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-            "${lamp.label}: $value\\nFC23 TX=$id\\nREQ: ${request.toHex()}\\nRESP: ${reply.toHex()}"
+            "${lamp.label}: $value\nFC23 TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
         }
     }
 
@@ -445,7 +445,7 @@ class MainActivity : Activity() {
             val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
             val reply = ModbusTcp(store.host(), store.port()).exchange(request)
             val diagnosis = diagnoseFc16Reply(reply, id)
-            val exchangeLog = "TX=$id\\nREQ: ${request.toHex()}\\nRESP: ${reply.toHex()}"
+            val exchangeLog = "TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
             if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
                 val statusId = nextTx()
                 val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
@@ -453,8 +453,8 @@ class MainActivity : Activity() {
                 val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
                 val value = if (status.on) "ВКЛ" else "ВЫКЛ"
                 runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-                "${lamp.label}: $diagnosis; статус после команды: $value\\n$exchangeLog\\nFC23 REQ: ${statusRequest.toHex()}\\nFC23 RESP: ${statusReply.toHex()}"
-            } else "${lamp.label}: $diagnosis\\n$exchangeLog"
+                "${lamp.label}: $diagnosis; статус после команды: $value\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
+            } else "${lamp.label}: $diagnosis\n$exchangeLog"
         }
     }
 
@@ -467,12 +467,12 @@ class MainActivity : Activity() {
                     val id = nextTx()
                     val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
                     val reply = ModbusTcp(store.host(), store.port()).exchange(request)
-                    "${lamp.label}: ${diagnoseFc16Reply(reply, id)}\\nREQ: ${request.toHex()}\\nRESP: ${reply.toHex()}"
+                    "${lamp.label}: ${diagnoseFc16Reply(reply, id)}\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
                 } catch (e: Exception) {
                     "${lamp.label}: ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
                 }
             }
-            results.joinToString("\\n\\n")
+            results.joinToString("\n\n")
         }
     }
 
