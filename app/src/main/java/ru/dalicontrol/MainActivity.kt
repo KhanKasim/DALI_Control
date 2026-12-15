@@ -1,6 +1,9 @@
 package ru.dalicontrol
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.graphics.Typeface
 import android.view.Gravity
@@ -80,6 +83,16 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(0xFFE0E0E0.toInt())
         }
+        val copyLog = Button(this).apply {
+            text = "КОПИРОВАТЬ ЖУРНАЛ"
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("DALI Control diagnostic log", log.text))
+                Toast.makeText(this@MainActivity, "Журнал скопирован. Вставь его в чат.", Toast.LENGTH_LONG).show()
+            }
+        }
+        root.addView(copyLog, LinearLayout.LayoutParams(-1, -2))
+
         val scroll = ScrollView(this).apply { addView(log) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
