@@ -435,7 +435,7 @@ class MainActivity : Activity() {
             val status = Dlc02Protocol.parseStatus(reply, id, address)
             val value = if (status.on) "ВКЛ" else "ВЫКЛ"
             runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-            "${lamp.label}: $value"
+            "${lamp.label}: $value\\nFC23 TX=$id\\nREQ: ${request.toHex()}\\nRESP: ${reply.toHex()}"
         }
     }
 
@@ -445,16 +445,16 @@ class MainActivity : Activity() {
             val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
             val reply = ModbusTcp(store.host(), store.port()).exchange(request)
             val diagnosis = diagnoseFc16Reply(reply, id)
+            val exchangeLog = "TX=$id\\nREQ: ${request.toHex()}\\nRESP: ${reply.toHex()}"
             if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
                 val statusId = nextTx()
-                val status = Dlc02Protocol.parseStatus(
-                    ModbusTcp(store.host(), store.port()).exchange(Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())),
-                    statusId, lamp.protocolAddress()
-                )
+                val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
+                val statusReply = ModbusTcp(store.host(), store.port()).exchange(statusRequest)
+                val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
                 val value = if (status.on) "ВКЛ" else "ВЫКЛ"
                 runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-                "${lamp.label}: $diagnosis; статус после команды: $value"
-            } else "${lamp.label}: $diagnosis"
+                "${lamp.label}: $diagnosis; статус после команды: $value\\n$exchangeLog\\nFC23 REQ: ${statusRequest.toHex()}\\nFC23 RESP: ${statusReply.toHex()}"
+            } else "${lamp.label}: $diagnosis\\n$exchangeLog"
         }
     }
 
@@ -463,13 +463,16 @@ class MainActivity : Activity() {
         if (members.isEmpty()) { toast("В группе нет светильников."); return }
         runNetwork("Группа ${group.name}: ${if (on) "ON" else "OFF"}") {
             val results = members.map { lamp ->
-                val id = nextTx()
-                val reply = ModbusTcp(store.host(), store.port()).exchange(
-                    Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
-                )
-                "${lamp.label}: ${diagnoseFc16Reply(reply, id)}"
+                try {
+                    val id = nextTx()
+                    val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
+                    val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+                    "${lamp.label}: ${diagnoseFc16Reply(reply, id)}\\nREQ: ${request.toHex()}\\nRESP: ${reply.toHex()}"
+                } catch (e: Exception) {
+                    "${lamp.label}: ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
+                }
             }
-            results.joinToString("\n")
+            results.joinToString("\\n\\n")
         }
     }
 
@@ -534,9 +537,17 @@ class MainActivity : Activity() {
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private fun ByteArray.toHex(): String =
+        joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+
     private fun u16(bytes: ByteArray, offset: Int): Int =
         ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
     private fun nextTx(): Int = tx.updateAndGet { if (it >= 65535) 1 else it + 1 }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (currentScreen != "home") showHome() else super.onBackPressed()
+    }
 
     override fun onDestroy() {
         worker.shutdownNow()
