@@ -1,12 +1,10 @@
 package ru.dalicontrol
 
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-
 data class LampAddress(val bus: Int, val address: Int, val label: String)
 
 object Dlc02Protocol {
     // FC23: Read/Write Multiple Registers; bus=1 for A, bus=2 for B.
+    // The FC23 status payload order remains [serial, bus, address, selector].
     fun readStatus(tx: Int, lamp: LampAddress): ByteArray {
         val b = ByteArray(21)
         b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
@@ -19,14 +17,18 @@ object Dlc02Protocol {
         return b
     }
 
-    // FC16: Write Multiple Registers. on=true -> 1, off=false -> 0.
+    // FC16: Write Multiple Registers. Hypothesis under test:
+    // payload order is [serial, lamp address, bus, on/off, 0, 0, 0, 0].
+    // This intentionally differs from FC23; only the two FC16 fields are swapped.
     fun setLamp(tx: Int, lamp: LampAddress, on: Boolean): ByteArray {
         val b = ByteArray(21)
         b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
         b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
         b[7] = 0x10; b[8] = 0xA0.toByte(); b[9] = 0x29
         b[10] = 0; b[11] = 4; b[12] = 8
-        b[13] = 1; b[14] = lamp.bus.toByte(); b[15] = lamp.address.toByte()
+        b[13] = 1
+        b[14] = lamp.address.toByte()
+        b[15] = lamp.bus.toByte()
         b[16] = if (on) 1 else 0
         // Remaining four data bytes are zero.
         return b
