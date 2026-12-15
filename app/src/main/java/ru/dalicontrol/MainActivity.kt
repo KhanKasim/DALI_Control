@@ -494,7 +494,7 @@ class MainActivity : Activity() {
                 try {
                     val id = nextTx()
                     val request = Dlc02Protocol.readStatus(id, lamp.protocolAddress())
-                    val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+                    val reply = ModbusTcp(store.host(), store.port()).exchange(request, 300)
                     val status = Dlc02Protocol.parseStatus(reply, id, lamp.protocolAddress())
                     runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
                     "${lamp.label}: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
@@ -544,7 +544,7 @@ class MainActivity : Activity() {
                 )
             }
             val requests = commands.flatMap { listOf(it.third.first, it.third.second) }
-            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests, 110)
+            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests, 300)
             val output = mutableListOf<String>()
             val statusUpdates = mutableMapOf<String, Boolean>()
             commands.forEachIndexed { index, command ->
