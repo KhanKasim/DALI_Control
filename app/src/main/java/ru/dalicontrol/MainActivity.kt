@@ -29,7 +29,7 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFF20252B.toInt())
         }
         val title = TextView(this).apply {
-            text = "DALI CONTROL  /  DIAGNOSTICS 0.2.2"
+            text = "DALI CONTROL  /  DIAGNOSTICS 0.2.3"
             textSize = 21f
             setTextColor(0xFFFFB74D.toInt())
             typeface = Typeface.DEFAULT_BOLD
