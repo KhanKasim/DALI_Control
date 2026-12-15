@@ -59,14 +59,6 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFB74D.toInt())
             typeface = Typeface.DEFAULT_BOLD
         }
-        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        if (backToHome) {
-            val back = Button(this).apply {
-                text = "НАЗАД"
-                setOnClickListener { showHome() }
-            }
-            header.addView(back)
-        }
         if (addAction != null) {
             val add = Button(this).apply {
                 text = "+"
@@ -76,8 +68,16 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 0)
                 setOnClickListener { addAction() }
             }
-            header.addView(add, LinearLayout.LayoutParams(48, 48).apply { leftMargin = 6 })
+            header.addView(add, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 6 })
         }
+        if (backToHome) {
+            val back = Button(this).apply {
+                text = "НАЗАД"
+                setOnClickListener { showHome() }
+            }
+            header.addView(back)
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
         setContentView(root)
         return root
@@ -135,11 +135,21 @@ class MainActivity : Activity() {
 
         section(content, "ГРУППА  •  ВСЕ")
         val allControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        allControls.addView(actionButton("ВСЕ ON") {
-            setGroup(GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet()), true)
+        val allOn = sortedLamps.isNotEmpty() && sortedLamps.all { statuses[it.key] == true }
+        val allOff = sortedLamps.isNotEmpty() && sortedLamps.all { statuses[it.key] == false }
+        val neutral = 0xFF455A64.toInt()
+        val onColor = when {
+            sortedLamps.isEmpty() || allOff -> neutral
+            allOn -> 0xFF2E7D32.toInt()
+            else -> 0xFFFF9800.toInt()
+        }
+        val offColor = if (allOff) 0xFFC62828.toInt() else neutral
+        val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
+        allControls.addView(stateButton("ON", true, onColor) {
+            setGroup(allGroup, true)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        allControls.addView(actionButton("ВСЕ OFF") {
-            setGroup(GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet()), false)
+        allControls.addView(stateButton("OFF", true, offColor) {
+            setGroup(allGroup, false)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         allControls.addView(actionButton("ОПРОС") { readAllLamps(sortedLamps) }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(allControls)
@@ -150,8 +160,15 @@ class MainActivity : Activity() {
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val allOn = members.isNotEmpty() && members.all { statuses[it.key] == true }
             val allOff = members.isNotEmpty() && members.all { statuses[it.key] == false }
-            controls.addView(stateButton("ВСЕ ON", allOn, 0xFF2E7D32.toInt(), 0xFFFF9800.toInt()) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(stateButton("ВСЕ OFF", allOff, 0xFFC62828.toInt(), 0xFFFF9800.toInt()) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val neutral = 0xFF455A64.toInt()
+            val onColor = when {
+                members.isEmpty() || allOff -> neutral
+                allOn -> 0xFF2E7D32.toInt()
+                else -> 0xFFFF9800.toInt()
+            }
+            val offColor = if (allOff) 0xFFC62828.toInt() else neutral
+            controls.addView(stateButton("ON", true, onColor) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(stateButton("OFF", true, offColor) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(controls)
             if (members.isEmpty()) label(content, "В группе пока нет светильников.")
         }
