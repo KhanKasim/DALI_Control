@@ -19,6 +19,8 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_EXPORT_CONFIG = 4101
         private const val REQUEST_IMPORT_CONFIG = 4102
+        private const val GROUP_REQUEST_INTERVAL_MS = 500L
+        private const val GROUP_READ_TIMEOUT_MS = 5000
     }
     private val worker = Executors.newSingleThreadExecutor()
     private val tx = AtomicInteger(1)
@@ -540,7 +542,7 @@ class MainActivity : Activity() {
                 try {
                     val id = nextTx()
                     val request = Dlc02Protocol.readStatus(id, lamp.protocolAddress())
-                    val reply = ModbusTcp(store.host(), store.port()).exchange(request, 300)
+                    val reply = ModbusTcp(store.host(), store.port()).exchange(request, GROUP_REQUEST_INTERVAL_MS, GROUP_READ_TIMEOUT_MS)
                     val status = Dlc02Protocol.parseStatus(reply, id, lamp.protocolAddress())
                     runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
                     "${lamp.label}: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
@@ -590,7 +592,7 @@ class MainActivity : Activity() {
                 )
             }
             val requests = commands.flatMap { listOf(it.third.first, it.third.second) }
-            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests, 300)
+            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests, GROUP_REQUEST_INTERVAL_MS, GROUP_READ_TIMEOUT_MS)
             val output = mutableListOf<String>()
             val statusUpdates = mutableMapOf<String, Boolean>()
             commands.forEachIndexed { index, command ->
