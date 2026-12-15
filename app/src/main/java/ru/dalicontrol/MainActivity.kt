@@ -135,26 +135,12 @@ class MainActivity : Activity() {
         val visibleLamps = sortedLamps.filter { it.showOnHome && it.key !in coveredByVisibleGroups }
 
         addGroupHeader(content, "ВСЕ", "system:all", sortedLamps)
-        val allControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val neutral = 0xFF455A64.toInt()
         val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
-        allControls.addView(stateButton("ON", false, neutral) {
-            setGroup(allGroup, true)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        allControls.addView(stateButton("OFF", false, neutral) {
-            setGroup(allGroup, false)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(allControls)
         addDimmingControls(content) { percent -> setGroupBrightness(allGroup, percent) }
 
         visibleGroups.forEach { group ->
             val members = sortedLamps.filter { it.key in group.lampKeys }
             addGroupHeader(content, group.name, group.id, members)
-            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val neutral = 0xFF455A64.toInt()
-            controls.addView(stateButton("ON", false, neutral) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(stateButton("OFF", false, neutral) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
-            content.addView(controls)
             addDimmingControls(content) { percent -> setGroupBrightness(group, percent) }
             if (members.isEmpty()) label(content, "В группе пока нет светильников.")
         }
@@ -223,8 +209,6 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(stateButton("ВКЛ", false, 0xFF455A64.toInt()) { setLamp(lamp, true) })
-        row.addView(stateButton("ВЫКЛ", false, 0xFF455A64.toInt()) { setLamp(lamp, false) })
         parent.addView(row)
         addDimmingControls(parent) { percent -> setLampBrightness(lamp, percent) }
     }
