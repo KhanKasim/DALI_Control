@@ -22,7 +22,7 @@ class MainActivity : Activity() {
     private lateinit var log: TextView
     private val lamps = mutableListOf<LampConfig>()
     private val groups = mutableListOf<GroupConfig>()
-    private val statuses = mutableMapOf<String, String>()
+    private val statuses = mutableMapOf<String, Boolean>()
     private var currentScreen = "home"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,47 +112,64 @@ class MainActivity : Activity() {
         page.addView(top)
         val content = addScroll(page)
 
+        val sortedLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         val visibleGroups = groups.filter { it.showOnHome }
-        val visibleLamps = lamps.filter { it.showOnHome }
-        if (visibleGroups.isEmpty() && visibleLamps.isEmpty()) {
-            label(content, "На главном экране пока ничего нет.")
-            label(content, "Откройте ⚙ → Светильники или Группы и отметьте нужные строки галочками.")
-        }
+        val coveredByVisibleGroups = visibleGroups.flatMap { it.lampKeys }.toSet()
+        val visibleLamps = sortedLamps.filter { it.showOnHome && it.key !in coveredByVisibleGroups }
+
+        section(content, "ГРУППА  •  ВСЕ")
+        val allControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        allControls.addView(actionButton("ВСЕ ON") {
+            setGroup(GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet()), true)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        allControls.addView(actionButton("ВСЕ OFF") {
+            setGroup(GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet()), false)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        allControls.addView(actionButton("ОПРОС") { readAllLamps(sortedLamps) }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(allControls)
 
         visibleGroups.forEach { group ->
             section(content, "ГРУППА  •  ${group.name}")
-            val members = lamps.filter { it.key in group.lampKeys }
+            val members = sortedLamps.filter { it.key in group.lampKeys }
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             controls.addView(actionButton("ВСЕ ON") { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
             controls.addView(actionButton("ВСЕ OFF") { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(actionButton("ОПРОС") { members.forEach { readLamp(it) } }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(actionButton("ОПРОС") { readAllLamps(members) }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(controls)
             if (members.isEmpty()) label(content, "В группе пока нет светильников.")
-            members.forEach { addHomeLampRow(content, it, true) }
+            members.forEach { addHomeLampRow(content, it) }
         }
 
         if (visibleLamps.isNotEmpty()) section(content, "ОТДЕЛЬНЫЕ СВЕТИЛЬНИКИ")
-        visibleLamps.forEach { addHomeLampRow(content, it, false) }
+        visibleLamps.forEach { addHomeLampRow(content, it) }
     }
 
-    private fun addHomeLampRow(parent: LinearLayout, lamp: LampConfig, inGroup: Boolean) {
+    private fun addHomeLampRow(parent: LinearLayout, lamp: LampConfig) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 3, 0, 3)
         }
-        val state = statuses[lamp.key] ?: "—"
         row.addView(TextView(this).apply {
-            text = "${lamp.label}   $state"
+            text = lamp.label
             textSize = 16f
             setTextColor(0xFFFFFFFF.toInt())
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(actionButton("СТАТУС") { readLamp(lamp) })
-        row.addView(actionButton("ON") { setLamp(lamp, true) })
-        row.addView(actionButton("OFF") { setLamp(lamp, false) })
+        val state = statuses[lamp.key]
+        row.addView(stateButton("ON", state == true, 0xFF2E7D32.toInt()) { setLamp(lamp, true) })
+        row.addView(stateButton("OFF", state == false, 0xFFC62828.toInt()) { setLamp(lamp, false) })
         parent.addView(row)
     }
+
+    private fun stateButton(text: String, active: Boolean, activeColor: Int, action: () -> Unit): Button =
+        actionButton(text, action).apply {
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                if (active) activeColor else 0xFF455A64.toInt()
+            )
+            setTextColor(0xFFFFFFFF.toInt())
+        }
 
     private fun showServiceMenu() {
         currentScreen = "service"
@@ -209,7 +226,7 @@ class MainActivity : Activity() {
         val page = baseScreen("СВЕТИЛЬНИКИ", true)
         val content = addScroll(page)
         label(content, "Светильник  |  Группа  |  На главном")
-        lamps.toList().forEach { lamp ->
+        lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, 7, 0, 7)
@@ -246,22 +263,40 @@ class MainActivity : Activity() {
         val bus = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Шина A", "Шина B"))
         }
-        val address = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, (0..63).map { it.toString() })
+        val address = Spinner(this)
+        fun refreshAvailableAddresses() {
+            val busId = if (bus.selectedItemPosition == 0) 1 else 2
+            val available = (0..63).filter { addr -> lamps.none { it.bus == busId && it.address == addr } }
+            address.adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                available.map { it.toString() }
+            )
+            address.isEnabled = available.isNotEmpty()
         }
+        bus.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                refreshAvailableAddresses()
+            }
+        }
+        refreshAvailableAddresses()
         panel.addView(TextView(this).apply { text = "Шина" }); panel.addView(bus)
-        panel.addView(TextView(this).apply { text = "Адрес (0–63)" }); panel.addView(address)
+        panel.addView(TextView(this).apply { text = "Свободный адрес (0–63)" }); panel.addView(address)
         AlertDialog.Builder(this)
             .setTitle("Добавить светильник")
             .setView(panel)
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Добавить") { _, _ ->
                 val busId = if (bus.selectedItemPosition == 0) 1 else 2
-                val addr = address.selectedItemPosition
-                if (lamps.any { it.bus == busId && it.address == addr }) {
-                    toast("Такой адрес уже добавлен.")
+                val addr = address.selectedItem?.toString()?.toIntOrNull()
+                if (addr == null) {
+                    toast("На выбранной шине нет свободных адресов.")
+                } else if (lamps.any { it.bus == busId && it.address == addr }) {
+                    toast("Этот адрес уже добавлен.")
                 } else {
                     lamps.add(LampConfig(busId, addr))
+                    lamps.sortWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
                     persist()
                     showLampTable()
                 }
@@ -308,7 +343,7 @@ class MainActivity : Activity() {
     }
 
     private fun showCreateGroupDialog() {
-        val input = EditText(this).apply { hint = "Название группы"; setTextColor(0xFFFFFFFF.toInt()) }
+        val input = EditText(this).apply { hint = "Название группы"; setSingleLine(true) }
         AlertDialog.Builder(this)
             .setTitle("Новая группа")
             .setView(input)
@@ -328,14 +363,15 @@ class MainActivity : Activity() {
 
     private fun showGroupMembersDialog(group: GroupConfig) {
         if (lamps.isEmpty()) { toast("Сначала добавьте светильники."); return }
-        val labels = lamps.map { it.label }.toTypedArray()
-        val checked = BooleanArray(lamps.size) { lamps[it].key in group.lampKeys }
+        val sortedLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
+        val labels = sortedLamps.map { it.label }.toTypedArray()
+        val checked = BooleanArray(sortedLamps.size) { sortedLamps[it].key in group.lampKeys }
         AlertDialog.Builder(this)
             .setTitle("Состав группы: ${group.name}")
             .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Сохранить") { _, _ ->
-                val selected = lamps.indices.filter { checked[it] }.map { lamps[it].key }.toSet()
+                val selected = sortedLamps.indices.filter { checked[it] }.map { sortedLamps[it].key }.toSet()
                 updateGroup(group.id) { it.copy(lampKeys = selected) }
                 syncLampGroupIds()
                 persist()
@@ -347,7 +383,6 @@ class MainActivity : Activity() {
         val input = EditText(this).apply {
             setSingleLine(true)
             setText(group.name)
-            setTextColor(0xFFFFFFFF.toInt())
         }
         AlertDialog.Builder(this)
             .setTitle("Переименовать группу")
@@ -406,6 +441,7 @@ class MainActivity : Activity() {
             showJournal()
         }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(controls)
+        (log.parent as? android.view.ViewGroup)?.removeView(log)
         val scroll = ScrollView(this).apply { addView(log) }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     }
@@ -414,7 +450,7 @@ class MainActivity : Activity() {
         currentScreen = "diagnostics"
         val page = baseScreen("ДИАГНОСТИКА", true)
         val content = addScroll(page)
-        label(content, "DALI Control • версия 0.3.0")
+        label(content, "DALI Control • версия 0.3.1")
         label(content, "Контроллер: Mean Well DCL-02")
         label(content, "Протокол: Modbus TCP")
         label(content, "FC16: управление ON/OFF, регистры 41001–41004")
@@ -433,9 +469,28 @@ class MainActivity : Activity() {
             val request = Dlc02Protocol.readStatus(id, address)
             val reply = ModbusTcp(store.host(), store.port()).exchange(request)
             val status = Dlc02Protocol.parseStatus(reply, id, address)
-            val value = if (status.on) "ВКЛ" else "ВЫКЛ"
+            val value = status.on
             runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-            "${lamp.label}: $value\nFC23 TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+            "${lamp.label}: ${if (value) "ВКЛ" else "ВЫКЛ"}\nFC23 TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+        }
+    }
+
+    private fun readAllLamps(targets: List<LampConfig>) {
+        if (targets.isEmpty()) { toast("Нет светильников для опроса."); return }
+        runNetwork("Опрос светильников: ${targets.size}") {
+            val results = targets.map { lamp ->
+                try {
+                    val id = nextTx()
+                    val request = Dlc02Protocol.readStatus(id, lamp.protocolAddress())
+                    val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+                    val status = Dlc02Protocol.parseStatus(reply, id, lamp.protocolAddress())
+                    runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
+                    "${lamp.label}: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
+                } catch (e: Exception) {
+                    "${lamp.label}: ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }
+            results.joinToString("\n")
         }
     }
 
@@ -451,28 +506,71 @@ class MainActivity : Activity() {
                 val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
                 val statusReply = ModbusTcp(store.host(), store.port()).exchange(statusRequest)
                 val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
-                val value = if (status.on) "ВКЛ" else "ВЫКЛ"
+                val value = status.on
                 runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-                "${lamp.label}: $diagnosis; статус после команды: $value\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
+                "${lamp.label}: $diagnosis; статус после команды: ${if (value) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
             } else "${lamp.label}: $diagnosis\n$exchangeLog"
         }
     }
 
     private fun setGroup(group: GroupConfig, on: Boolean) {
         val members = lamps.filter { it.key in group.lampKeys }
+            .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         if (members.isEmpty()) { toast("В группе нет светильников."); return }
         runNetwork("Группа ${group.name}: ${if (on) "ON" else "OFF"}") {
-            val results = members.map { lamp ->
-                try {
-                    val id = nextTx()
-                    val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
-                    val reply = ModbusTcp(store.host(), store.port()).exchange(request)
-                    "${lamp.label}: ${diagnoseFc16Reply(reply, id)}\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
-                } catch (e: Exception) {
-                    "${lamp.label}: ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
+            val commands = members.map { lamp ->
+                val commandId = nextTx()
+                val statusId = nextTx()
+                Triple(
+                    lamp,
+                    commandId,
+                    Triple(
+                        Dlc02Protocol.setLamp(commandId, lamp.protocolAddress(), on),
+                        Dlc02Protocol.readStatus(statusId, lamp.protocolAddress()),
+                        statusId
+                    )
+                )
+            }
+            val requests = commands.flatMap { listOf(it.third.first, it.third.second) }
+            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests, 110)
+            val output = mutableListOf<String>()
+            val statusUpdates = mutableMapOf<String, Boolean>()
+            commands.forEachIndexed { index, command ->
+                val lamp = command.first
+                val writeResult = exchanges.getOrNull(index * 2)
+                val statusResult = exchanges.getOrNull(index * 2 + 1)
+                val writeReply = writeResult?.response
+                if (writeReply == null) {
+                    output.add("${lamp.label}: ОШИБКА записи: ${writeResult?.error ?: "ответ не получен"}")
+                } else {
+                    val diagnosis = diagnoseFc16Reply(writeReply, command.second)
+                    var line = "${lamp.label}: $diagnosis"
+                    if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                        val statusReply = statusResult?.response
+                        if (statusReply != null) {
+                            try {
+                                val status = Dlc02Protocol.parseStatus(statusReply, command.third.third, lamp.protocolAddress())
+                                statusUpdates[lamp.key] = status.on
+                                line += "; статус: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
+                            } catch (e: Exception) {
+                                line += "; ошибка чтения статуса: ${e.message}"
+                            }
+                        } else {
+                            line += "; статус не получен: ${statusResult?.error ?: "нет ответа"}"
+                        }
+                    }
+                    line += "\nFC16 REQ: ${command.third.first.toHex()}\nFC16 RESP: ${writeReply.toHex()}"
+                    if (statusResult?.response != null) {
+                        line += "\nFC23 REQ: ${command.third.second.toHex()}\nFC23 RESP: ${statusResult.response.toHex()}"
+                    }
+                    output.add(line)
                 }
             }
-            results.joinToString("\n\n")
+            runOnUiThread {
+                statuses.putAll(statusUpdates)
+                refreshHomeIfVisible()
+            }
+            output.joinToString("\n\n")
         }
     }
 
