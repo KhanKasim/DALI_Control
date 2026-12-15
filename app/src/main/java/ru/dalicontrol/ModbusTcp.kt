@@ -11,11 +11,11 @@ data class ModbusExchangeResult(
 )
 
 class ModbusTcp(private val host: String, private val port: Int = 502) {
-    fun exchange(request: ByteArray): ByteArray {
+    fun exchange(request: ByteArray, minRequestIntervalMs: Long = MIN_REQUEST_INTERVAL_MS): ByteArray {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
             socket.soTimeout = READ_TIMEOUT_MS
-            waitForRequestSlot()
+            waitForRequestSlot(minRequestIntervalMs)
             val output = socket.getOutputStream()
             output.write(request)
             output.flush()
@@ -81,7 +81,7 @@ class ModbusTcp(private val host: String, private val port: Int = 502) {
     companion object {
         private const val CONNECT_TIMEOUT_MS = 2500
         private const val READ_TIMEOUT_MS = 2500
-        private const val MIN_REQUEST_INTERVAL_MS = 300L
+        private const val MIN_REQUEST_INTERVAL_MS = 110L
         @Volatile private var lastRequestNanos: Long = 0L
 
         @Synchronized
