@@ -38,7 +38,7 @@ class MainActivity : Activity() {
         showHome()
     }
 
-    private fun baseScreen(titleText: String, backToHome: Boolean = false): LinearLayout {
+    private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 18, 18, 12)
@@ -61,6 +61,17 @@ class MainActivity : Activity() {
                 setOnClickListener { showHome() }
             }
             header.addView(back)
+        }
+        if (addAction != null) {
+            val add = Button(this).apply {
+                text = "+"
+                textSize = 22f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { addAction() }
+            }
+            header.addView(add, LinearLayout.LayoutParams(48, 48).apply { leftMargin = 6 })
         }
         root.addView(header)
         setContentView(root)
@@ -132,12 +143,12 @@ class MainActivity : Activity() {
             section(content, "ГРУППА  •  ${group.name}")
             val members = sortedLamps.filter { it.key in group.lampKeys }
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            controls.addView(actionButton("ВСЕ ON") { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(actionButton("ВСЕ OFF") { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(actionButton("ОПРОС") { readAllLamps(members) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val allOn = members.isNotEmpty() && members.all { statuses[it.key] == true }
+            val allOff = members.isNotEmpty() && members.all { statuses[it.key] == false }
+            controls.addView(stateButton("ВСЕ ON", allOn, 0xFF2E7D32.toInt(), 0xFFFF9800.toInt()) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(stateButton("ВСЕ OFF", allOff, 0xFFC62828.toInt(), 0xFFFF9800.toInt()) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(controls)
             if (members.isEmpty()) label(content, "В группе пока нет светильников.")
-            members.forEach { addHomeLampRow(content, it) }
         }
 
         if (visibleLamps.isNotEmpty()) section(content, "ОТДЕЛЬНЫЕ СВЕТИЛЬНИКИ")
@@ -163,10 +174,10 @@ class MainActivity : Activity() {
         parent.addView(row)
     }
 
-    private fun stateButton(text: String, active: Boolean, activeColor: Int, action: () -> Unit): Button =
+    private fun stateButton(text: String, active: Boolean, activeColor: Int, inactiveColor: Int = 0xFF455A64.toInt(), action: () -> Unit): Button =
         actionButton(text, action).apply {
             backgroundTintList = android.content.res.ColorStateList.valueOf(
-                if (active) activeColor else 0xFF455A64.toInt()
+                if (active) activeColor else inactiveColor
             )
             setTextColor(0xFFFFFFFF.toInt())
         }
@@ -223,7 +234,7 @@ class MainActivity : Activity() {
 
     private fun showLampTable() {
         currentScreen = "lamps"
-        val page = baseScreen("СВЕТИЛЬНИКИ", true)
+        val page = baseScreen("СВЕТИЛЬНИКИ", true) { showAddLampDialog() }
         val content = addScroll(page)
         label(content, "Светильник  |  Группа  |  На главном")
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
@@ -252,7 +263,6 @@ class MainActivity : Activity() {
             content.addView(row)
             content.addView(View(this).apply { setBackgroundColor(0xFF45515C.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
-        content.addView(actionButton("＋ ДОБАВИТЬ СВЕТИЛЬНИК") { showAddLampDialog() }, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun showAddLampDialog() {
@@ -260,12 +270,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 0)
         }
-        val bus = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Шина A", "Шина B"))
+        val busChoice = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
         }
+        val busA = RadioButton(this).apply { id = View.generateViewId(); text = "Шина A" }
+        val busB = RadioButton(this).apply { id = View.generateViewId(); text = "Шина B" }
+        busChoice.addView(busA)
+        busChoice.addView(busB)
+        busChoice.check(busA.id)
         val address = Spinner(this)
+        fun selectedBusId(): Int = if (busChoice.checkedRadioButtonId == busB.id) 2 else 1
         fun refreshAvailableAddresses() {
-            val busId = if (bus.selectedItemPosition == 0) 1 else 2
+            val busId = selectedBusId()
             val available = (0..63).filter { addr -> lamps.none { it.bus == busId && it.address == addr } }
             address.adapter = ArrayAdapter(
                 this@MainActivity,
@@ -274,21 +290,18 @@ class MainActivity : Activity() {
             )
             address.isEnabled = available.isNotEmpty()
         }
-        bus.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                refreshAvailableAddresses()
-            }
-        }
+        busChoice.setOnCheckedChangeListener { _, _ -> refreshAvailableAddresses() }
         refreshAvailableAddresses()
-        panel.addView(TextView(this).apply { text = "Шина" }); panel.addView(bus)
-        panel.addView(TextView(this).apply { text = "Свободный адрес (0–63)" }); panel.addView(address)
+        panel.addView(TextView(this).apply { text = "Шина" })
+        panel.addView(busChoice)
+        panel.addView(TextView(this).apply { text = "Свободный адрес (0–63)" })
+        panel.addView(address)
         AlertDialog.Builder(this)
             .setTitle("Добавить светильник")
             .setView(panel)
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Добавить") { _, _ ->
-                val busId = if (bus.selectedItemPosition == 0) 1 else 2
+                val busId = selectedBusId()
                 val addr = address.selectedItem?.toString()?.toIntOrNull()
                 if (addr == null) {
                     toast("На выбранной шине нет свободных адресов.")
@@ -317,7 +330,7 @@ class MainActivity : Activity() {
 
     private fun showGroupTable() {
         currentScreen = "groups"
-        val page = baseScreen("ГРУППЫ", true)
+        val page = baseScreen("ГРУППЫ", true) { showCreateGroupDialog() }
         val content = addScroll(page)
         label(content, "Группа  |  Состав  |  На главном")
         groups.toList().forEach { group ->
@@ -339,7 +352,6 @@ class MainActivity : Activity() {
             row.addView(controls); content.addView(row)
             content.addView(View(this).apply { setBackgroundColor(0xFF45515C.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
-        content.addView(actionButton("＋ СОЗДАТЬ ГРУППУ") { showCreateGroupDialog() }, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun showCreateGroupDialog() {
