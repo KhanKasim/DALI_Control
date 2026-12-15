@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
@@ -15,6 +16,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity() {
+    companion object {
+        private const val REQUEST_EXPORT_CONFIG = 4101
+        private const val REQUEST_IMPORT_CONFIG = 4102
+    }
     private val worker = Executors.newSingleThreadExecutor()
     private val tx = AtomicInteger(1)
     private lateinit var store: AppConfigStore
@@ -188,6 +193,7 @@ class MainActivity : Activity() {
         val content = addScroll(page)
         listOf(
             "Подключение" to { showConnection() },
+            "Конфигурация" to { showConfiguration() },
             "Светильники" to { showLampTable() },
             "Группы" to { showGroupTable() },
             "Журнал" to { showJournal() },
@@ -195,6 +201,29 @@ class MainActivity : Activity() {
         ).forEach { (name, action) ->
             content.addView(actionButton(name.uppercase()) { action() }, LinearLayout.LayoutParams(-1, -2))
         }
+    }
+
+    private fun showConfiguration() {
+        currentScreen = "configuration"
+        val page = baseScreen("КОНФИГУРАЦИЯ", true)
+        val content = addScroll(page)
+        label(content, "Перенос полной конфигурации DALI Control на другой телефон.")
+        content.addView(actionButton("СОХРАНИТЬ КОНФИГУРАЦИЮ") {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "DALI-Control-config.json")
+            }
+            startActivityForResult(intent, REQUEST_EXPORT_CONFIG)
+        }, LinearLayout.LayoutParams(-1, -2))
+        content.addView(actionButton("ЗАГРУЗИТЬ КОНФИГУРАЦИЮ") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_IMPORT_CONFIG)
+        }, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun showConnection() {
@@ -462,7 +491,7 @@ class MainActivity : Activity() {
         currentScreen = "diagnostics"
         val page = baseScreen("ДИАГНОСТИКА", true)
         val content = addScroll(page)
-        label(content, "DALI Control • версия 0.3.1")
+        label(content, "DALI Control • версия 0.3.3")
         label(content, "Контроллер: Mean Well DCL-02")
         label(content, "Протокол: Modbus TCP")
         label(content, "FC16: управление ON/OFF, регистры 41001–41004")
@@ -653,6 +682,38 @@ class MainActivity : Activity() {
     private fun u16(bytes: ByteArray, offset: Int): Int =
         ((bytes[offset].toInt() and 0xFF) shl 8) or (bytes[offset + 1].toInt() and 0xFF)
     private fun nextTx(): Int = tx.updateAndGet { if (it >= 65535) 1 else it + 1 }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            when (requestCode) {
+                REQUEST_EXPORT_CONFIG -> {
+                    val json = store.exportConfig(lamps, groups)
+                    contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: throw IllegalStateException("Не удалось создать файл.")
+                    toast("Конфигурация сохранена.")
+                }
+                REQUEST_IMPORT_CONFIG -> {
+                    val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Не удалось открыть файл.")
+                    val imported = store.parseConfig(json)
+                    store.applyConfig(imported)
+                    lamps.clear()
+                    lamps.addAll(imported.lamps)
+                    groups.clear()
+                    groups.addAll(imported.groups)
+                    statuses.clear()
+                    showHome()
+                    toast("Конфигурация загружена.")
+                }
+            }
+        } catch (e: Exception) {
+            toast("Конфигурация не применена. Проверьте файл.")
+        }
+    }
 
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
