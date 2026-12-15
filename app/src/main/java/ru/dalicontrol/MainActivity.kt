@@ -19,8 +19,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_EXPORT_CONFIG = 4101
         private const val REQUEST_IMPORT_CONFIG = 4102
-        private const val GROUP_REQUEST_INTERVAL_MS = 500L
-        private const val GROUP_READ_TIMEOUT_MS = 5000
     }
     private val worker = Executors.newSingleThreadExecutor()
     private val tx = AtomicInteger(1)
@@ -30,6 +28,7 @@ class MainActivity : Activity() {
     private val lamps = mutableListOf<LampConfig>()
     private val groups = mutableListOf<GroupConfig>()
     private val statuses = mutableMapOf<String, Boolean>()
+    private val activeGroupOperations = mutableSetOf<String>()
     private var currentScreen = "home"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,48 +134,82 @@ class MainActivity : Activity() {
         val coveredByVisibleGroups = visibleGroups.flatMap { it.lampKeys }.toSet()
         val visibleLamps = sortedLamps.filter { it.showOnHome && it.key !in coveredByVisibleGroups }
 
-        section(content, "ГРУППА  •  ВСЕ")
+        addGroupHeader(content, "ВСЕ", "system:all", sortedLamps)
         val allControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val allOn = sortedLamps.isNotEmpty() && sortedLamps.all { statuses[it.key] == true }
         val allOff = sortedLamps.isNotEmpty() && sortedLamps.all { statuses[it.key] == false }
         val neutral = 0xFF455A64.toInt()
-        val onColor = when {
-            sortedLamps.isEmpty() || allOff -> neutral
-            allOn -> 0xFF2E7D32.toInt()
-            else -> 0xFFFF9800.toInt()
-        }
-        val offColor = if (allOff) 0xFFC62828.toInt() else neutral
         val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
-        allControls.addView(stateButton("ON", true, onColor) {
+        allControls.addView(stateButton("ON", false, neutral) {
             setGroup(allGroup, true)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        allControls.addView(stateButton("OFF", true, offColor) {
+        allControls.addView(stateButton("OFF", false, neutral) {
             setGroup(allGroup, false)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         allControls.addView(actionButton("ОПРОС") { readAllLamps(sortedLamps) }, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(allControls)
 
         visibleGroups.forEach { group ->
-            section(content, "ГРУППА  •  ${group.name}")
             val members = sortedLamps.filter { it.key in group.lampKeys }
+            addGroupHeader(content, group.name, group.id, members)
             val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val allOn = members.isNotEmpty() && members.all { statuses[it.key] == true }
-            val allOff = members.isNotEmpty() && members.all { statuses[it.key] == false }
             val neutral = 0xFF455A64.toInt()
-            val onColor = when {
-                members.isEmpty() || allOff -> neutral
-                allOn -> 0xFF2E7D32.toInt()
-                else -> 0xFFFF9800.toInt()
-            }
-            val offColor = if (allOff) 0xFFC62828.toInt() else neutral
-            controls.addView(stateButton("ON", true, onColor) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(stateButton("OFF", true, offColor) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(stateButton("ON", false, neutral) { setGroup(group, true) }, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(stateButton("OFF", false, neutral) { setGroup(group, false) }, LinearLayout.LayoutParams(0, -2, 1f))
             content.addView(controls)
             if (members.isEmpty()) label(content, "В группе пока нет светильников.")
         }
 
         if (visibleLamps.isNotEmpty()) section(content, "ОТДЕЛЬНЫЕ СВЕТИЛЬНИКИ")
         visibleLamps.forEach { addHomeLampRow(content, it) }
+    }
+
+    private fun addGroupHeader(parent: LinearLayout, name: String, groupId: String, members: List<LampConfig>) {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 14, 0, 7)
+        }
+        header.addView(TextView(this).apply {
+            text = "ГРУППА"
+            textSize = 16f
+            setTextColor(0xFFFFB74D.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        if (groupId in activeGroupOperations) {
+            header.addView(ProgressBar(this).apply {
+                isIndeterminate = true
+            }, LinearLayout.LayoutParams(22, 22).apply {
+                leftMargin = 8
+                rightMargin = 8
+            })
+        } else {
+            header.addView(TextView(this).apply {
+                text = "●"
+                textSize = 15f
+                setTextColor(groupStatusColor(members))
+            }, LinearLayout.LayoutParams(-2, -2).apply {
+                leftMargin = 8
+                rightMargin = 8
+            })
+        }
+        header.addView(TextView(this).apply {
+            text = name
+            textSize = 16f
+            setTextColor(0xFFFFB74D.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        parent.addView(header)
+    }
+
+    private fun groupStatusColor(members: List<LampConfig>): Int {
+        val neutral = 0xFF455A64.toInt()
+        if (members.isEmpty() || members.any { statuses[it.key] == null }) return neutral
+        return when {
+            members.all { statuses[it.key] == true } -> 0xFF2E7D32.toInt()
+            members.all { statuses[it.key] == false } -> 0xFFC62828.toInt()
+            else -> 0xFFFF9800.toInt()
+        }
     }
 
     private fun addHomeLampRow(parent: LinearLayout, lamp: LampConfig) {
@@ -542,7 +575,7 @@ class MainActivity : Activity() {
                 try {
                     val id = nextTx()
                     val request = Dlc02Protocol.readStatus(id, lamp.protocolAddress())
-                    val reply = ModbusTcp(store.host(), store.port()).exchange(request, GROUP_REQUEST_INTERVAL_MS, GROUP_READ_TIMEOUT_MS)
+                    val reply = ModbusTcp(store.host(), store.port()).exchange(request)
                     val status = Dlc02Protocol.parseStatus(reply, id, lamp.protocolAddress())
                     runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
                     "${lamp.label}: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
@@ -577,7 +610,15 @@ class MainActivity : Activity() {
         val members = lamps.filter { it.key in group.lampKeys }
             .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         if (members.isEmpty()) { toast("В группе нет светильников."); return }
-        runNetwork("Группа ${group.name}: ${if (on) "ON" else "OFF"}") {
+        activeGroupOperations.add(group.id)
+        refreshHomeIfVisible()
+        runNetwork(
+            "Группа ${group.name}: ${if (on) "ON" else "OFF"}",
+            onComplete = {
+                activeGroupOperations.remove(group.id)
+                refreshHomeIfVisible()
+            }
+        ) {
             val commands = members.map { lamp ->
                 val commandId = nextTx()
                 val statusId = nextTx()
@@ -592,7 +633,7 @@ class MainActivity : Activity() {
                 )
             }
             val requests = commands.flatMap { listOf(it.third.first, it.third.second) }
-            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests, GROUP_REQUEST_INTERVAL_MS, GROUP_READ_TIMEOUT_MS)
+            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests)
             val output = mutableListOf<String>()
             val statusUpdates = mutableMapOf<String, Boolean>()
             commands.forEachIndexed { index, command ->
@@ -674,13 +715,16 @@ class MainActivity : Activity() {
         else -> "0x${toString(16).uppercase().padStart(2, '0')}"
     }
 
-    private fun runNetwork(title: String, task: () -> String) {
+    private fun runNetwork(title: String, onComplete: (() -> Unit)? = null, task: () -> String) {
         append("$title: выполняется…")
         worker.execute {
             val result = try { task() } catch (e: Exception) {
                 "ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
             }
-            runOnUiThread { append(result) }
+            runOnUiThread {
+                onComplete?.invoke()
+                append(result)
+            }
         }
     }
 
