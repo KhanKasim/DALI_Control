@@ -1,5 +1,8 @@
 package ru.dalicontrol
 
+import kotlin.math.log10
+import kotlin.math.roundToInt
+
 data class LampAddress(val bus: Int, val address: Int, val label: String)
 
 object Dlc02Protocol {
@@ -37,7 +40,10 @@ object Dlc02Protocol {
     // Feature 2: brightness value 0..254 in the FC16 control block.
     fun setBrightness(tx: Int, lamp: LampAddress, percent: Int): ByteArray {
         require(percent in 1..99)
-        val value = ((percent * 254) + 50) / 100
+        // Convert user percentage to the standard logarithmic DALI arc-power level.
+        // DALI levels 1..254 represent approximately 0.1%..100% light output.
+        val value = (1.0 + ((log10(percent / 100.0) + 3.0) * 253.0 / 3.0))
+            .roundToInt().coerceIn(1, 254)
         val b = ByteArray(21)
         b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
         b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
