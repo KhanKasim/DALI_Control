@@ -11,10 +11,14 @@ data class ModbusExchangeResult(
 )
 
 class ModbusTcp(private val host: String, private val port: Int = 502) {
-    fun exchange(request: ByteArray, minRequestIntervalMs: Long = MIN_REQUEST_INTERVAL_MS): ByteArray {
+    fun exchange(
+        request: ByteArray,
+        minRequestIntervalMs: Long = MIN_REQUEST_INTERVAL_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS
+    ): ByteArray {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-            socket.soTimeout = READ_TIMEOUT_MS
+            socket.soTimeout = readTimeoutMs
             waitForRequestSlot(minRequestIntervalMs)
             val output = socket.getOutputStream()
             output.write(request)
@@ -26,14 +30,15 @@ class ModbusTcp(private val host: String, private val port: Int = 502) {
     // One TCP session, strictly sequential requests, no Modbus pipelining.
     fun exchangeSequence(
         requests: List<ByteArray>,
-        minRequestIntervalMs: Long = MIN_REQUEST_INTERVAL_MS
+        minRequestIntervalMs: Long = MIN_REQUEST_INTERVAL_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS
     ): List<ModbusExchangeResult> {
         if (requests.isEmpty()) return emptyList()
         val results = ArrayList<ModbusExchangeResult>(requests.size)
         Socket().use { socket ->
             try {
                 socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
-                socket.soTimeout = READ_TIMEOUT_MS
+                socket.soTimeout = readTimeoutMs
             } catch (e: Exception) {
                 val message = e.message ?: e.javaClass.simpleName
                 repeat(requests.size) { results.add(ModbusExchangeResult(error = "Подключение: $message")) }
