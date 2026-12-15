@@ -34,6 +34,20 @@ object Dlc02Protocol {
         return b
     }
 
+    // Feature 2: brightness value 0..254 in the FC16 control block.
+    fun setBrightness(tx: Int, lamp: LampAddress, percent: Int): ByteArray {
+        require(percent in 1..99)
+        val value = ((percent * 254) + 50) / 100
+        val b = ByteArray(21)
+        b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
+        b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
+        b[7] = 0x10; b[8] = 0xA0.toByte(); b[9] = 0x29
+        b[10] = 0; b[11] = 4; b[12] = 8
+        b[13] = lamp.bus.toByte(); b[14] = lamp.address.toByte()
+        b[15] = 2; b[16] = value.toByte()
+        return b
+    }
+
     data class Status(val on: Boolean, val driverFault: Boolean, val lampFault: Boolean)
 
     fun parseStatus(reply: ByteArray, expectedTx: Int, lamp: LampAddress): Status {
