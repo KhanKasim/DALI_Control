@@ -22,8 +22,27 @@ data class GroupConfig(
     val lampKeys: Set<String> = emptySet()
 )
 
+data class RelayConfig(
+    val index: Int,
+    val name: String,
+    val showOnHome: Boolean = true
+)
 
-data class ImportedAppConfig(val host: String, val port: Int, val lamps: List<LampConfig>, val groups: List<GroupConfig>)
+data class SceneConfig(
+    val id: String,
+    val name: String,
+    // Group ID -> level: 0=OFF, 25/50/75=brightness presets, 100=ON.
+    val groupLevels: Map<String, Int> = emptyMap()
+)
+
+data class ImportedAppConfig(
+    val host: String,
+    val port: Int,
+    val lamps: List<LampConfig>,
+    val groups: List<GroupConfig>,
+    val relays: List<RelayConfig> = (1..4).map { RelayConfig(it, "K$it") },
+    val scenes: List<SceneConfig> = emptyList()
+)
 
 class AppConfigStore(context: Context) {
     private val prefs = context.getSharedPreferences("dali_control_config", Context.MODE_PRIVATE)
@@ -67,7 +86,48 @@ class AppConfigStore(context: Context) {
         }
     }
 
-    fun save(lamps: List<LampConfig>, groups: List<GroupConfig>) {
+    fun loadRelays(): MutableList<RelayConfig> {
+        val raw = prefs.getString("relays", null) ?: return (1..4).map { RelayConfig(it, "K$it") }.toMutableList()
+        return try {
+            val array = JSONArray(raw)
+            MutableList(array.length()) { i ->
+                val item = array.getJSONObject(i)
+                RelayConfig(item.getInt("index"), item.getString("name"), item.optBoolean("showOnHome", true))
+            }.also { list ->
+                for (index in 1..4) if (list.none { it.index == index }) list.add(RelayConfig(index, "K$index"))
+            }.sortedBy { it.index }.toMutableList()
+        } catch (_: Exception) {
+            (1..4).map { RelayConfig(it, "K$it") }.toMutableList()
+        }
+    }
+
+    fun loadScenes(): MutableList<SceneConfig> {
+        val raw = prefs.getString("scenes", null) ?: return mutableListOf()
+        return try {
+            val array = JSONArray(raw)
+            MutableList(array.length()) { i ->
+                val item = array.getJSONObject(i)
+                val levelsJson = item.optJSONObject("groupLevels") ?: JSONObject()
+                val levels = mutableMapOf<String, Int>()
+                val keys = levelsJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val level = levelsJson.optInt(key, 0)
+                    if (level in listOf(0, 25, 50, 75, 100)) levels[key] = level
+                }
+                SceneConfig(item.getString("id"), item.getString("name"), levels)
+            }
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+    }
+
+    fun save(
+        lamps: List<LampConfig>,
+        groups: List<GroupConfig>,
+        relays: List<RelayConfig> = loadRelays(),
+        scenes: List<SceneConfig> = loadScenes()
+    ) {
         val lampArray = JSONArray()
         lamps.forEach { lamp ->
             lampArray.put(JSONObject().apply {
@@ -86,14 +146,39 @@ class AppConfigStore(context: Context) {
                 put("lampKeys", group.lampKeys.toJsonArray())
             })
         }
+        val relayArray = JSONArray()
+        relays.sortedBy { it.index }.forEach { relay ->
+            relayArray.put(JSONObject().apply {
+                put("index", relay.index)
+                put("name", relay.name)
+                put("showOnHome", relay.showOnHome)
+            })
+        }
+        val sceneArray = JSONArray()
+        scenes.forEach { scene ->
+            sceneArray.put(JSONObject().apply {
+                put("id", scene.id)
+                put("name", scene.name)
+                put("groupLevels", JSONObject().apply {
+                    scene.groupLevels.forEach { (groupId, level) -> put(groupId, level) }
+                })
+            })
+        }
         prefs.edit()
             .putString("lamps", lampArray.toString())
             .putString("groups", groupArray.toString())
+            .putString("relays", relayArray.toString())
+            .putString("scenes", sceneArray.toString())
             .apply()
     }
 
 
-    fun exportConfig(lamps: List<LampConfig>, groups: List<GroupConfig>): String {
+    fun exportConfig(
+        lamps: List<LampConfig>,
+        groups: List<GroupConfig>,
+        relays: List<RelayConfig> = loadRelays(),
+        scenes: List<SceneConfig> = loadScenes()
+    ): String {
         val root = JSONObject()
         root.put("format", "DALI-Control-configuration")
         root.put("schemaVersion", 1)
@@ -121,6 +206,26 @@ class AppConfigStore(context: Context) {
             })
         }
         root.put("groups", groupArray)
+        val relayArray = JSONArray()
+        relays.sortedBy { it.index }.forEach { relay ->
+            relayArray.put(JSONObject().apply {
+                put("index", relay.index)
+                put("name", relay.name)
+                put("showOnHome", relay.showOnHome)
+            })
+        }
+        root.put("relays", relayArray)
+        val sceneArray = JSONArray()
+        scenes.forEach { scene ->
+            sceneArray.put(JSONObject().apply {
+                put("id", scene.id)
+                put("name", scene.name)
+                put("groupLevels", JSONObject().apply {
+                    scene.groupLevels.forEach { (groupId, level) -> put(groupId, level) }
+                })
+            })
+        }
+        root.put("scenes", sceneArray)
         return root.toString(2)
     }
 
@@ -166,11 +271,51 @@ class AppConfigStore(context: Context) {
         val normalizedLamps = importedLamps.map { lamp ->
             lamp.copy(groupIds = importedGroups.filter { lamp.key in it.lampKeys }.map { it.id }.toSet())
         }
-        return ImportedAppConfig(host, port, normalizedLamps, importedGroups)
+        val importedRelays = mutableListOf<RelayConfig>()
+        val relayArray = root.optJSONArray("relays")
+        if (relayArray != null) {
+            for (i in 0 until relayArray.length()) {
+                val item = relayArray.getJSONObject(i)
+                val index = item.getInt("index")
+                require(index in 1..4) { "Неверный номер реле." }
+                val name = item.getString("name").trim()
+                require(name.isNotBlank()) { "Пустое название реле." }
+                importedRelays.add(RelayConfig(index, name, item.optBoolean("showOnHome", true)))
+            }
+        }
+        val normalizedRelays = (1..4).map { index ->
+            importedRelays.firstOrNull { it.index == index } ?: RelayConfig(index, "K$index")
+        }
+
+        val importedScenes = mutableListOf<SceneConfig>()
+        val sceneArray = root.optJSONArray("scenes")
+        if (sceneArray != null) {
+            val sceneIds = mutableSetOf<String>()
+            for (i in 0 until sceneArray.length()) {
+                val item = sceneArray.getJSONObject(i)
+                val id = item.getString("id").trim()
+                val name = item.getString("name").trim()
+                require(id.isNotBlank() && sceneIds.add(id)) { "Пустой или повторяющийся ID сцены." }
+                require(name.isNotBlank()) { "Пустое название сцены." }
+                val levelsJson = item.optJSONObject("groupLevels") ?: JSONObject()
+                val levels = mutableMapOf<String, Int>()
+                val keys = levelsJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val level = levelsJson.getInt(key)
+                    require(key in importedGroups.map { it.id } && level in listOf(0, 25, 50, 75, 100)) {
+                        "Некорректная настройка группы в сцене $name."
+                    }
+                    levels[key] = level
+                }
+                importedScenes.add(SceneConfig(id, name, levels))
+            }
+        }
+        return ImportedAppConfig(host, port, normalizedLamps, importedGroups, normalizedRelays, importedScenes)
     }
 
     fun applyConfig(config: ImportedAppConfig) {
-        save(config.lamps, config.groups)
+        save(config.lamps, config.groups, config.relays, config.scenes)
         saveConnection(config.host, config.port)
     }
 
