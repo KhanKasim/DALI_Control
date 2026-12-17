@@ -619,11 +619,13 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun activateScene(scene: SceneConfig) {
+    private fun activateScene(scene: SceneConfig, switchOffOtherScenes: Boolean = true) {
         if (scene.groupLevels.isEmpty()) { toast("В сцене не назначены группы."); return }
         val targetLevels = scene.groupLevels.toMutableMap()
-        scenes.filter { it.id != scene.id }.flatMap { it.groupLevels.keys }.distinct().forEach { groupId ->
-            if (groupId !in targetLevels) targetLevels[groupId] = 0
+        if (switchOffOtherScenes) {
+            scenes.filter { it.id != scene.id }.flatMap { it.groupLevels.keys }.distinct().forEach { groupId ->
+                if (groupId !in targetLevels) targetLevels[groupId] = 0
+            }
         }
         val selectedGroups = groups.filter { it.id in targetLevels.keys }
         if (selectedGroups.isEmpty()) { toast("В сцене нет назначенных групп."); return }
@@ -678,7 +680,7 @@ class MainActivity : Activity() {
     private fun deactivateScene(scene: SceneConfig) {
         if (scene.groupLevels.isEmpty()) { activeSceneId = null; showScenes(); return }
         val offScene = scene.copy(groupLevels = scene.groupLevels.keys.associateWith { 0 })
-        activateScene(offScene)
+        activateScene(offScene, switchOffOtherScenes = false)
         activeSceneId = null
     }
 
