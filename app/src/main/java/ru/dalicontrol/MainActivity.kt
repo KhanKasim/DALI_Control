@@ -875,7 +875,7 @@ class MainActivity : Activity() {
         currentScreen = "diagnostics"
         val page = baseScreen("ДИАГНОСТИКА", true)
         val content = addScroll(page)
-        label(content, "DALI Control • версия 0.3.8")
+        label(content, "DALI Control • версия 0.4.0")
         label(content, "Контроллер: Mean Well DCL-02")
         label(content, "Протокол: Modbus TCP")
         label(content, "FC16: управление ON/OFF, регистры 41001–41004")
