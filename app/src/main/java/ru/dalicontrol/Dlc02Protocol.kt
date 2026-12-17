@@ -54,6 +54,44 @@ object Dlc02Protocol {
         return b
     }
 
+    // Relay control: FC16 to holding registers 43001..43004 (0xA7F9).
+    // Each relay occupies the first byte of its register; the second byte is reserved.
+    fun setRelays(tx: Int, states: List<Boolean>): ByteArray {
+        require(states.size == 4)
+        val b = ByteArray(21)
+        b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
+        b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 15; b[6] = 0xFF.toByte()
+        b[7] = 0x10; b[8] = 0xA7.toByte(); b[9] = 0xF9.toByte()
+        b[10] = 0; b[11] = 4; b[12] = 8
+        for (i in 0..3) {
+            b[13 + i * 2] = if (states[i]) 1 else 0
+            b[14 + i * 2] = 0
+        }
+        return b
+    }
+
+    // FC03: read input registers 33001..33004 (0x80E9).
+    fun readRelays(tx: Int): ByteArray {
+        val b = ByteArray(12)
+        b[0] = (tx ushr 8).toByte(); b[1] = tx.toByte()
+        b[2] = 0; b[3] = 0; b[4] = 0; b[5] = 6; b[6] = 0xFF.toByte()
+        b[7] = 0x03; b[8] = 0x80.toByte(); b[9] = 0xE9.toByte()
+        b[10] = 0; b[11] = 4
+        return b
+    }
+
+    data class RelayStatus(val states: List<Boolean>)
+
+    fun parseRelays(reply: ByteArray, expectedTx: Int): RelayStatus {
+        require(reply.size == 17) { "Ожидалось 17 байт ответа реле, получено ${reply.size}" }
+        val actualTx = ((reply[0].toInt() and 0xFF) shl 8) or (reply[1].toInt() and 0xFF)
+        require(actualTx == expectedTx) { "Не совпадает Transaction ID ответа реле" }
+        require((reply[6].toInt() and 0xFF) == 0xFF) { "Неверный Unit ID ответа реле" }
+        require((reply[7].toInt() and 0xFF) == 0x03) { "Неожиданный код функции при чтении реле" }
+        require((reply[8].toInt() and 0xFF) == 8) { "Неверная длина данных реле" }
+        return RelayStatus((0..3).map { (reply[9 + it * 2].toInt() and 0xFF) == 1 })
+    }
+
     data class Status(val on: Boolean, val driverFault: Boolean, val lampFault: Boolean)
 
     fun parseStatus(reply: ByteArray, expectedTx: Int, lamp: LampAddress): Status {
