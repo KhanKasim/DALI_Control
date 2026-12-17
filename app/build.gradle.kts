@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "ru.dalicontrol"
+    namespace = "ru.dalileveltester"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "ru.dalicontrol"
+        applicationId = "ru.dalileveltester"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.4.0"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     compileOptions {
@@ -20,7 +20,5 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
