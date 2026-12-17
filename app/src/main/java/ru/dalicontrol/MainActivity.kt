@@ -620,6 +620,7 @@ class MainActivity : Activity() {
     }
 
     private fun activateScene(scene: SceneConfig) {
+        if (scene.groupLevels.isEmpty()) { toast("В сцене не назначены группы."); return }
         val targetLevels = scene.groupLevels.toMutableMap()
         scenes.filter { it.id != scene.id }.flatMap { it.groupLevels.keys }.distinct().forEach { groupId ->
             if (groupId !in targetLevels) targetLevels[groupId] = 0
@@ -830,6 +831,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Удалить") { _, _ ->
                 groups.removeAll { it.id == group.id }
+                scenes.indices.forEach { i -> scenes[i] = scenes[i].copy(groupLevels = scenes[i].groupLevels - group.id) }
                 syncLampGroupIds()
                 persist()
                 showGroupTable()
