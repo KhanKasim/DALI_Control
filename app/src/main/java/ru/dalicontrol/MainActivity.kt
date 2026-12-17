@@ -522,6 +522,251 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showScenes() {
+        currentScreen = "scenes"
+        val page = baseScreen("СЦЕНЫ", false) { showCreateSceneDialog() }
+        val content = addScroll(page)
+        if (scenes.isEmpty()) label(content, "Сцены пока не созданы. Нажмите +, чтобы добавить первую.")
+        scenes.forEach { scene ->
+            card(content) { block ->
+                label(block, scene.name, 18f)
+                label(block, if (activeSceneId == scene.id) "АКТИВНАЯ СЦЕНА" else
+                    scene.groupLevels.entries.joinToString("  •  ") { entry ->
+                        val groupName = groups.firstOrNull { it.id == entry.key }?.name ?: "Удалённая группа"
+                        "$groupName: ${levelLabel(entry.value)}"
+                    }.ifBlank { "Группы не назначены" }, 12f)
+                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                controls.addView(actionButton("ВКЛ") { activateScene(scene) }, LinearLayout.LayoutParams(0, -2, 1f))
+                controls.addView(actionButton("ВЫКЛ") { deactivateScene(scene) }, LinearLayout.LayoutParams(0, -2, 1f))
+                controls.addView(actionButton("ИЗМЕНИТЬ") { showSceneEditorDialog(scene) }, LinearLayout.LayoutParams(0, -2, 1f))
+                controls.addView(actionButton("×") { confirmDeleteScene(scene) }, LinearLayout.LayoutParams(0, -2, 0.45f))
+                block.addView(controls)
+            }
+        }
+    }
+
+    private fun levelLabel(level: Int): String = when (level) {
+        0 -> "ВЫКЛ"; 25 -> "25%"; 50 -> "50%"; 75 -> "75%"; 100 -> "ВКЛ"; else -> "—"
+    }
+
+    private fun showCreateSceneDialog() {
+        val input = EditText(this).apply { hint = "Название сцены"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Новая сцена").setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Далее") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) toast("Введите название сцены.")
+                else if (scenes.any { it.name.equals(name, true) }) toast("Сцена с таким названием уже существует.")
+                else {
+                    val scene = SceneConfig(UUID.randomUUID().toString(), name)
+                    scenes.add(scene)
+                    persist()
+                    showSceneEditorDialog(scene)
+                }
+            }.show()
+    }
+
+    private fun showSceneEditorDialog(scene: SceneConfig) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 8, 22, 0) }
+        val nameInput = EditText(this).apply { setSingleLine(true); setText(scene.name); hint = "Название сцены" }
+        panel.addView(nameInput)
+        val levelValues = listOf<Int?>(null, 0, 25, 50, 75, 100)
+        val levelLabels = listOf("НЕ ИСПОЛЬЗОВАТЬ", "ВЫКЛ", "25%", "50%", "75%", "ВКЛ")
+        val selectors = mutableMapOf<String, Spinner>()
+        groups.forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(this).apply {
+                text = group.name; textSize = 14f; setTextColor(0xFFE0E0E0.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, levelLabels)
+                val selected = levelValues.indexOf(scene.groupLevels[group.id])
+                setSelection(if (selected < 0) 0 else selected)
+            }
+            selectors[group.id] = spinner
+            row.addView(spinner, LinearLayout.LayoutParams(0, -2, 1f))
+            panel.addView(row)
+        }
+        if (groups.isEmpty()) label(panel, "Сначала создайте хотя бы одну группу.")
+        val scroll = ScrollView(this).apply { addView(panel) }
+        AlertDialog.Builder(this).setTitle("Настройка сцены").setView(scroll)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank()) toast("Введите название сцены.")
+                else if (scenes.any { it.id != scene.id && it.name.equals(name, true) }) toast("Такое название уже используется.")
+                else {
+                    val levels = selectors.mapNotNull { (groupId, spinner) ->
+                        val value = levelValues[spinner.selectedItemPosition]
+                        if (value == null) null else groupId to value
+                    }.toMap()
+                    val index = scenes.indexOfFirst { it.id == scene.id }
+                    if (index >= 0) scenes[index] = scene.copy(name = name, groupLevels = levels)
+                    persist()
+                    showScenes()
+                }
+            }.show()
+    }
+
+    private fun confirmDeleteScene(scene: SceneConfig) {
+        AlertDialog.Builder(this).setMessage("Удалить сцену «${scene.name}»?")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Удалить") { _, _ ->
+                scenes.removeAll { it.id == scene.id }
+                if (activeSceneId == scene.id) activeSceneId = null
+                persist()
+                showScenes()
+            }.show()
+    }
+
+    private fun activateScene(scene: SceneConfig) {
+        val targetLevels = scene.groupLevels.toMutableMap()
+        scenes.filter { it.id != scene.id }.flatMap { it.groupLevels.keys }.distinct().forEach { groupId ->
+            if (groupId !in targetLevels) targetLevels[groupId] = 0
+        }
+        val selectedGroups = groups.filter { it.id in targetLevels.keys }
+        if (selectedGroups.isEmpty()) { toast("В сцене нет назначенных групп."); return }
+        activeSceneId = scene.id
+        runNetwork("Включение сцены «${scene.name}»", onComplete = { refreshHomeIfVisible(); if (currentScreen == "scenes") showScenes() }) {
+            val requests = mutableListOf<ByteArray>()
+            data class Pending(val lamp: LampConfig, val writeId: Int, val statusId: Int, val write: ByteArray, val status: ByteArray)
+            val pending = mutableListOf<Pending>()
+            selectedGroups.forEach { group ->
+                val level = targetLevels[group.id] ?: return@forEach
+                lamps.filter { it.key in group.lampKeys }
+                    .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
+                    .forEach { lamp ->
+                        val writeId = nextTx()
+                        val statusId = nextTx()
+                        val write = when (level) {
+                            0 -> Dlc02Protocol.setLamp(writeId, lamp.protocolAddress(), false)
+                            100 -> Dlc02Protocol.setLamp(writeId, lamp.protocolAddress(), true)
+                            else -> Dlc02Protocol.setBrightness(writeId, lamp.protocolAddress(), level)
+                        }
+                        val status = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
+                        pending.add(Pending(lamp, writeId, statusId, write, status))
+                        requests.add(write); requests.add(status)
+                    }
+            }
+            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests)
+            val output = mutableListOf<String>()
+            val updates = mutableMapOf<String, Boolean>()
+            pending.forEachIndexed { index, item ->
+                val writeResult = exchanges.getOrNull(index * 2)
+                val statusResult = exchanges.getOrNull(index * 2 + 1)
+                val reply = writeResult?.response
+                if (reply == null) output.add("${item.lamp.label}: ошибка команды: ${writeResult?.error ?: "нет ответа"}")
+                else {
+                    val diagnosis = diagnoseFc16Reply(reply, item.writeId)
+                    var line = "${item.lamp.label}: $diagnosis"
+                    if (diagnosis.startsWith("ПОДТВЕРЖДЕНО") && statusResult?.response != null) {
+                        try {
+                            val status = Dlc02Protocol.parseStatus(statusResult.response, item.statusId, item.lamp.protocolAddress())
+                            updates[item.lamp.key] = status.on
+                            line += "; ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
+                        } catch (e: Exception) { line += "; ошибка статуса: ${e.message}" }
+                    }
+                    output.add(line)
+                }
+            }
+            runOnUiThread { statuses.putAll(updates); refreshHomeIfVisible() }
+            output.joinToString("\n")
+        }
+    }
+
+    private fun deactivateScene(scene: SceneConfig) {
+        if (scene.groupLevels.isEmpty()) { activeSceneId = null; showScenes(); return }
+        val offScene = scene.copy(groupLevels = scene.groupLevels.keys.associateWith { 0 })
+        activateScene(offScene)
+        activeSceneId = null
+    }
+
+    private fun showRelays() {
+        currentScreen = "relays"
+        val page = baseScreen("РЕЛЕ")
+        val content = addScroll(page)
+        label(content, "Четыре встроенных релейных выхода Mean Well DCL-02.")
+        relays.sortedBy { it.index }.forEach { relay ->
+            card(content) { block ->
+                addRelayControlRow(block, relay)
+                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val visible = CheckBox(this).apply {
+                    text = "Показывать на главной"; isChecked = relay.showOnHome; setTextColor(0xFFFFFFFF.toInt())
+                    setOnCheckedChangeListener { _, checked ->
+                        val i = relays.indexOfFirst { it.index == relay.index }
+                        if (i >= 0) relays[i] = relays[i].copy(showOnHome = checked)
+                        persist()
+                        if (currentScreen == "relays") showRelays()
+                    }
+                }
+                controls.addView(visible, LinearLayout.LayoutParams(0, -2, 1f))
+                controls.addView(actionButton("ПЕРЕИМЕНОВАТЬ") { renameRelay(relay) })
+                block.addView(controls)
+            }
+        }
+    }
+
+    private fun renameRelay(relay: RelayConfig) {
+        val input = EditText(this).apply { setSingleLine(true); setText(relay.name) }
+        AlertDialog.Builder(this).setTitle("Название реле K${relay.index}").setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank()) toast("Введите название реле.")
+                else {
+                    val i = relays.indexOfFirst { it.index == relay.index }
+                    if (i >= 0) relays[i] = relays[i].copy(name = name)
+                    persist(); showRelays()
+                }
+            }.show()
+    }
+
+    private fun refreshRelayStatuses() {
+        runNetwork("Чтение состояний реле") {
+            val id = nextTx()
+            val request = Dlc02Protocol.readRelays(id)
+            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+            val state = Dlc02Protocol.parseRelays(reply, id)
+            runOnUiThread {
+                state.states.forEachIndexed { index, on -> relayStatuses[index + 1] = on }
+                if (currentScreen == "home") showHome()
+                if (currentScreen == "relays") showRelays()
+            }
+            "Реле: " + state.states.mapIndexed { index, on -> "K${index + 1}=${if (on) "ВКЛ" else "ВЫКЛ"}" }.joinToString(", ") +
+                "\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+        }
+    }
+
+    private fun setRelay(index: Int, on: Boolean) {
+        if (index !in 1..4) return
+        runNetwork("Реле K$index: ${if (on) "ВКЛ" else "ВЫКЛ"}") {
+            val client = ModbusTcp(store.host(), store.port())
+            val readId = nextTx()
+            val readRequest = Dlc02Protocol.readRelays(readId)
+            val readReply = client.exchange(readRequest)
+            val current = Dlc02Protocol.parseRelays(readReply, readId).states.toMutableList()
+            current[index - 1] = on
+            val writeId = nextTx()
+            val writeRequest = Dlc02Protocol.setRelays(writeId, current)
+            val writeReply = client.exchange(writeRequest)
+            val diagnosis = diagnoseFc16Reply(writeReply, writeId, 0xA7F9)
+            if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                "$diagnosis\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}"
+            } else {
+                val statusId = nextTx()
+                val statusRequest = Dlc02Protocol.readRelays(statusId)
+                val statusReply = client.exchange(statusRequest)
+                val actual = Dlc02Protocol.parseRelays(statusReply, statusId).states
+                runOnUiThread {
+                    actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                    if (currentScreen == "home") showHome()
+                    if (currentScreen == "relays") showRelays()
+                }
+                "K$index: ${if (actual[index - 1]) "ВКЛ" else "ВЫКЛ"}; $diagnosis\nREQ: ${writeRequest.toHex()}\nRESP: ${writeReply.toHex()}"
+            }
+        }
+    }
+
     private fun showCreateGroupDialog() {
         val input = EditText(this).apply { hint = "Название группы"; setSingleLine(true) }
         AlertDialog.Builder(this)
