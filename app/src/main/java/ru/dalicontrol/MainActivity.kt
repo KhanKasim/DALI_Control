@@ -27,7 +27,11 @@ class MainActivity : Activity() {
     private lateinit var log: TextView
     private val lamps = mutableListOf<LampConfig>()
     private val groups = mutableListOf<GroupConfig>()
+    private val relays = mutableListOf<RelayConfig>()
+    private val scenes = mutableListOf<SceneConfig>()
     private val statuses = mutableMapOf<String, Boolean>()
+    private val relayStatuses = mutableMapOf<Int, Boolean>()
+    private var activeSceneId: String? = null
     private val activeGroupOperations = mutableSetOf<String>()
     private var currentScreen = "home"
 
@@ -36,12 +40,15 @@ class MainActivity : Activity() {
         store = AppConfigStore(this)
         lamps.addAll(store.loadLamps())
         groups.addAll(store.loadGroups())
+        relays.addAll(store.loadRelays())
+        scenes.addAll(store.loadScenes())
         log = TextView(this).apply {
             text = "Журнал DALI Control готов."
             textSize = 13f
             setTextColor(0xFFE0E0E0.toInt())
         }
         showHome()
+        refreshRelayStatuses()
     }
 
     private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
@@ -50,38 +57,54 @@ class MainActivity : Activity() {
             setPadding(18, 18, 18, 12)
             setBackgroundColor(0xFF20252B.toInt())
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
-            text = titleText
-            textSize = 21f
-            setTextColor(0xFFFFB74D.toInt())
-            typeface = Typeface.DEFAULT_BOLD
+            text = titleText; textSize = 21f; setTextColor(0xFFFFB74D.toInt()); typeface = Typeface.DEFAULT_BOLD
         }
-        if (addAction != null) {
-            val add = Button(this).apply {
-                text = "+"
-                textSize = 22f
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(0, 0, 0, 0)
-                setOnClickListener { addAction() }
-            }
-            header.addView(add, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 6 })
-        }
-        if (backToHome) {
-            val back = Button(this).apply {
-                text = "НАЗАД"
-                setOnClickListener { showHome() }
-            }
-            header.addView(back)
-        }
+        if (addAction != null) header.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 6 })
+        val tabletLandscape = resources.configuration.smallestScreenWidthDp >= 600 &&
+            resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 8 })
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
-        setContentView(root)
+        if (tabletLandscape) {
+            val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(0xFF171B20.toInt()) }
+            val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(10, 14, 10, 10); setBackgroundColor(0xFF171B20.toInt()) }
+            label(nav, "DALI CONTROL", 16f)
+            listOf(
+                "ГЛАВНАЯ" to { showHome() },
+                "СЦЕНЫ" to { showScenes() },
+                "ГРУППЫ" to { showGroupTable() },
+                "НАСТРОЙКИ" to { requestServiceAccess() }
+            ).forEach { (caption, action) -> nav.addView(actionButton(caption, action), LinearLayout.LayoutParams(-1, 52).apply { topMargin = 5 }) }
+            outer.addView(nav, LinearLayout.LayoutParams(178, -1))
+            outer.addView(root, LinearLayout.LayoutParams(0, -1, 1f))
+            setContentView(outer)
+        } else setContentView(root)
         return root
+    }
+
+    private fun showNavigationMenu() {
+        val entries = arrayOf("Главная", "Сцены", "Группы", "Настройки")
+        AlertDialog.Builder(this).setTitle("DALI Control").setItems(entries) { _, which ->
+            when (which) {
+                0 -> showHome()
+                1 -> showScenes()
+                2 -> showGroupTable()
+                3 -> requestServiceAccess()
+            }
+        }.show()
+    }
+
+    private fun card(parent: LinearLayout, content: (LinearLayout) -> Unit) {
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(12, 10, 12, 10)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF2B323A.toInt()); cornerRadius = 14f; setStroke(1, 0xFF45515C.toInt())
+            }
+        }
+        content(block)
+        parent.addView(block, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -118,35 +141,54 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         currentScreen = "home"
-        val page = baseScreen("DALI CONTROL", false)
+        val page = baseScreen("ГЛАВНАЯ")
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(TextView(this).apply {
-            text = "MEAN WELL DCL-02  •  Modbus TCP"
-            textSize = 12f
-            setTextColor(0xFFB0BEC5.toInt())
+            text = "MEAN WELL DCL-02  •  Modbus TCP"; textSize = 12f; setTextColor(0xFFB0BEC5.toInt())
         }, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(actionButton("⚙") { requestServiceAccess() })
         page.addView(top)
         val content = addScroll(page)
-
         val sortedLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         val visibleGroups = groups.filter { it.showOnHome }
         val coveredByVisibleGroups = visibleGroups.flatMap { it.lampKeys }.toSet()
         val visibleLamps = sortedLamps.filter { it.showOnHome && it.key !in coveredByVisibleGroups }
-
-        addGroupHeader(content, "ВСЕ", "system:all", sortedLamps)
-        val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
-        addDimmingControls(content) { percent -> setGroupBrightness(allGroup, percent) }
-
+        card(content) { block ->
+            addGroupHeader(block, "ВСЕ", "system:all", sortedLamps)
+            val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
+            addDimmingControls(block) { percent -> activeSceneId = null; setGroupBrightness(allGroup, percent) }
+        }
         visibleGroups.forEach { group ->
             val members = sortedLamps.filter { it.key in group.lampKeys }
-            addGroupHeader(content, group.name, group.id, members)
-            addDimmingControls(content) { percent -> setGroupBrightness(group, percent) }
-            if (members.isEmpty()) label(content, "В группе пока нет светильников.")
+            card(content) { block ->
+                addGroupHeader(block, group.name, group.id, members)
+                addDimmingControls(block) { percent -> activeSceneId = null; setGroupBrightness(group, percent) }
+                if (members.isEmpty()) label(block, "В группе пока нет светильников.")
+            }
         }
-
         if (visibleLamps.isNotEmpty()) section(content, "ОТДЕЛЬНЫЕ СВЕТИЛЬНИКИ")
-        visibleLamps.forEach { addHomeLampRow(content, it) }
+        visibleLamps.forEach { lamp -> card(content) { addHomeLampRow(it, lamp) } }
+        val homeRelays = relays.filter { it.showOnHome }.sortedBy { it.index }
+        if (homeRelays.isNotEmpty()) {
+            section(content, "РЕЛЕЙНЫЕ ВЫХОДЫ")
+            homeRelays.forEach { relay -> card(content) { addRelayControlRow(it, relay) } }
+        }
+    }
+
+    private fun addRelayControlRow(parent: LinearLayout, relay: RelayConfig) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val state = relayStatuses[relay.index]
+        row.addView(TextView(this).apply {
+            text = "${relay.name}  ·  K${relay.index}"; textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt()); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply {
+            text = when (state) { true -> "ВКЛ"; false -> "ВЫКЛ"; null -> "—" }
+            textSize = 13f; setTextColor(if (state == true) 0xFF81C784.toInt() else 0xFFB0BEC5.toInt())
+            setPadding(8, 0, 8, 0)
+        })
+        row.addView(actionButton(if (state == true) "ВЫКЛ" else "ВКЛ") { setRelay(relay.index, state != true) })
+        parent.addView(row)
     }
 
     private fun addGroupHeader(parent: LinearLayout, name: String, groupId: String, members: List<LampConfig>) {
@@ -210,7 +252,7 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
         parent.addView(row)
-        addDimmingControls(parent) { percent -> setLampBrightness(lamp, percent) }
+        addDimmingControls(parent) { percent -> activeSceneId = null; setLampBrightness(lamp, percent) }
     }
 
     private fun addDimmingControls(parent: LinearLayout, action: (Int) -> Unit) {
@@ -298,6 +340,7 @@ class MainActivity : Activity() {
             "Подключение" to { showConnection() },
             "Конфигурация" to { showConfiguration() },
             "Светильники" to { showLampTable() },
+            "Реле" to { showRelays() },
             "Группы" to { showGroupTable() },
             "Журнал" to { showJournal() },
             "Диагностика" to { showDiagnostics() },
@@ -368,6 +411,7 @@ class MainActivity : Activity() {
             }
             val groupsText = groups.filter { it.id in lamp.groupIds }.joinToString(", ") { it.name }.ifBlank { "—" }
             label(row, "${lamp.label}     $groupsText")
+            addDimmingControls(row) { percent -> activeSceneId = null; setLampBrightness(lamp, percent) }
             val controls = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -565,7 +609,7 @@ class MainActivity : Activity() {
         persist()
     }
 
-    private fun persist() = store.save(lamps, groups)
+    private fun persist() = store.save(lamps, groups, relays, scenes)
 
     private fun showJournal() {
         currentScreen = "journal"
@@ -594,11 +638,14 @@ class MainActivity : Activity() {
         label(content, "Unit ID: 255 (0xFF)")
         label(content, "Количество светильников: ${lamps.size}")
         label(content, "Количество групп: ${groups.size}")
+        label(content, "Количество сцен: ${scenes.size}")
+        label(content, "Количество реле: ${relays.size}")
         label(content, "Диагностика аварий светильников будет добавлена отдельно.")
         content.addView(actionButton("ОТКРЫТЬ ЖУРНАЛ") { showJournal() })
     }
 
     private fun setLamp(lamp: LampConfig, on: Boolean) {
+        activeSceneId = null
         runNetwork("Команда ${lamp.label}") {
             val id = nextTx()
             val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
@@ -618,6 +665,7 @@ class MainActivity : Activity() {
     }
 
     private fun setLampBrightness(lamp: LampConfig, percent: Int) {
+        activeSceneId = null
         if (percent == -1) { setLamp(lamp, false); return }
         if (percent == 100) { setLamp(lamp, true); return }
         runNetwork("Яркость ${lamp.label}: $percent%") {
@@ -638,6 +686,7 @@ class MainActivity : Activity() {
     }
 
     private fun setGroupBrightness(group: GroupConfig, percent: Int) {
+        activeSceneId = null
         if (percent == -1) { setGroup(group, false); return }
         if (percent == 100) { setGroup(group, true); return }
         val members = lamps.filter { it.key in group.lampKeys }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
@@ -682,6 +731,7 @@ class MainActivity : Activity() {
         }
     }
     private fun setGroup(group: GroupConfig, on: Boolean) {
+        activeSceneId = null
         val members = lamps.filter { it.key in group.lampKeys }
             .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         if (members.isEmpty()) { toast("В группе нет светильников."); return }
@@ -754,7 +804,7 @@ class MainActivity : Activity() {
         if (currentScreen == "home") showHome()
     }
 
-    private fun diagnoseFc16Reply(reply: ByteArray, expectedTx: Int): String {
+    private fun diagnoseFc16Reply(reply: ByteArray, expectedTx: Int, expectedStartAddress: Int = 0xA029): String {
         if (reply.size < 8) return "Слишком короткий ответ Modbus TCP"
         val txId = u16(reply, 0)
         val protocolId = u16(reply, 2)
@@ -770,11 +820,10 @@ class MainActivity : Activity() {
             return "MODBUS EXCEPTION: код ${code.describeModbusException()}"
         }
         if (function != 0x10) return "ОШИБКА: код функции не 0x10"
-        if (reply.size != 12 || (reply[8].toInt() and 0xFF) != 0xA0 ||
-            (reply[9].toInt() and 0xFF) != 0x29 || u16(reply, 10) != 4) {
-            return "ОШИБКА: ответ не подтверждает регистры 0xA029, количество 4"
+        if (reply.size != 12 || u16(reply, 8) != expectedStartAddress || u16(reply, 10) != 4) {
+            return "ОШИБКА: ответ не подтверждает адрес 0x${expectedStartAddress.toString(16).uppercase()}, количество 4"
         }
-        return "ПОДТВЕРЖДЕНО: запись регистров 0xA029–0xA02C принята"
+        return "ПОДТВЕРЖДЕНО: запись 4 регистров по адресу 0x${expectedStartAddress.toString(16).uppercase()} принята"
     }
 
     private fun Int.describeModbusException(): String = when (this) {
@@ -829,7 +878,7 @@ class MainActivity : Activity() {
         try {
             when (requestCode) {
                 REQUEST_EXPORT_CONFIG -> {
-                    val json = store.exportConfig(lamps, groups)
+                    val json = store.exportConfig(lamps, groups, relays, scenes)
                     contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                         ?: throw IllegalStateException("Не удалось создать файл.")
                     toast("Конфигурация сохранена.")
@@ -843,7 +892,13 @@ class MainActivity : Activity() {
                     lamps.addAll(imported.lamps)
                     groups.clear()
                     groups.addAll(imported.groups)
+                    relays.clear()
+                    relays.addAll(imported.relays)
+                    scenes.clear()
+                    scenes.addAll(imported.scenes)
                     statuses.clear()
+                    relayStatuses.clear()
+                    activeSceneId = null
                     showHome()
                     toast("Конфигурация загружена.")
                 }
