@@ -112,17 +112,16 @@ class MainActivity : Activity() {
                         "service" -> requestServiceAccess()
                     }
                 }
+                setOnLongClickListener {
+                    if (target == "service") { showSettingsToolsDialog(); true } else false
+                }
             }
             tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                 leftMargin = dp(3); rightMargin = dp(3)
             })
         }
+        if (addAction != null) tabs.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(54), dp(44)).apply { leftMargin = dp(6) })
         root.addView(tabs, LinearLayout.LayoutParams(-1, dp(52)))
-        if (addAction != null) {
-            val actionRow = LinearLayout(this).apply { gravity = Gravity.RIGHT; setPadding(0, dp(5), 0, dp(2)) }
-            actionRow.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(54), dp(44)))
-            root.addView(actionRow)
-        }
         if (currentScreen != "home") statusLine()
         setContentView(root)
         return root
@@ -551,14 +550,20 @@ class MainActivity : Activity() {
             getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
             toast("Настройки сохранены.")
         }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
-        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        tools.addView(actionButton("КОНФИГУРАЦИЯ") { showConfiguration() }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        tools.addView(actionButton("ЖУРНАЛ") { showJournal() }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        tools.addView(actionButton("ДИАГНОСТИКА") { showDiagnostics() }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        content.addView(tools)
-        content.addView(actionButton("СМЕНИТЬ ПАРОЛЬ") { showPasswordChange() }, LinearLayout.LayoutParams(dp(220), dp(42)))
+
     }
 
+    private fun showSettingsToolsDialog() {
+        AlertDialog.Builder(this).setTitle("Дополнительные функции")
+            .setItems(arrayOf("Конфигурация", "Журнал", "Диагностика", "Сменить пароль")) { _, which ->
+                when (which) {
+                    0 -> showConfiguration()
+                    1 -> showJournal()
+                    2 -> showDiagnostics()
+                    3 -> showPasswordChange()
+                }
+            }.show()
+    }
     private fun contextLabel(parent: LinearLayout, text: String, size: Float = 14f) {
         parent.addView(TextView(this).apply {
             this.text = text
