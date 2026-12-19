@@ -72,14 +72,14 @@ class MainActivity : Activity() {
             val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(10, 14, 10, 10); setBackgroundColor(0xFF171B20.toInt()) }
             label(nav, "DALI CONTROL", 16f)
             listOf(
-                "ПУЛЬТ" to { showHome() },
-                "ГРУППЫ" to { showGroupTable() },
-                "СВЕТИЛЬНИКИ" to { showLampTable() },
-                "РЕЛЕ" to { showRelays() },
-                "СЦЕНЫ" to { showScenes() },
-                "НАСТРОЙКИ" to { requestServiceAccess() }
-            ).forEach { (caption, action) ->
-                nav.addView(actionButton(caption, action), LinearLayout.LayoutParams(-1, 54).apply { topMargin = 7 })
+                Triple("ПУЛЬТ", currentScreen == "home") { showHome() },
+                Triple("ГРУППЫ", currentScreen == "groups") { showGroupTable() },
+                Triple("СВЕТИЛЬНИКИ", currentScreen == "lamps") { showLampTable() },
+                Triple("РЕЛЕ", currentScreen == "relays") { showRelays() },
+                Triple("СЦЕНЫ", currentScreen == "scenes") { showScenes() },
+                Triple("НАСТРОЙКИ", currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")) { requestServiceAccess() }
+            ).forEach { (caption, selected, action) ->
+                nav.addView(navigationButton(caption, selected, action), LinearLayout.LayoutParams(-1, 54).apply { topMargin = 7 })
             }
             outer.addView(nav, LinearLayout.LayoutParams(178, -1))
             outer.addView(root, LinearLayout.LayoutParams(0, -1, 1f))
@@ -143,7 +143,38 @@ class MainActivity : Activity() {
     }
 
     private fun actionButton(text: String, action: () -> Unit): Button =
-        Button(this).apply { this.text = text; setOnClickListener { action() } }
+        Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(0xFFE7EAED.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF343D46.toInt())
+                cornerRadius = 9f
+                setStroke(1, 0xFF66727E.toInt())
+            }
+            setPadding(12, 8, 12, 8)
+            minHeight = 44
+            setOnClickListener { action() }
+        }
+
+    private fun navigationButton(text: String, selected: Boolean, action: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(if (selected) 0xFF20252B.toInt() else 0xFFE0E0E0.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (selected) 0xFFFFB74D.toInt() else 0xFF242B32.toInt())
+                cornerRadius = 10f
+                setStroke(1, if (selected) 0xFFFFB74D.toInt() else 0xFF45515C.toInt())
+            }
+            setPadding(14, 8, 10, 8)
+            minHeight = 48
+            setOnClickListener { action() }
+        }
 
     private fun showHome() {
         currentScreen = "home"
