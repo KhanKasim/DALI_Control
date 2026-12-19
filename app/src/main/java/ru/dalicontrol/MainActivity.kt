@@ -252,7 +252,8 @@ class MainActivity : Activity() {
 
         card(zone1) { block ->
             label(block, "ВСЕ", 20f)
-            addVerticalDimmingControls(block, 0) { level ->
+            val allLevel = lamps.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
+            addVerticalDimmingControls(block, allLevel) { level ->
                 val all = GroupConfig("system:all", "ВСЕ", true, lamps.map { it.key }.toSet())
                 lamps.forEach { lamp -> lampLevels[lamp.key] = level }
                 setGroupBrightness(all, if (level == 0) -1 else level)
@@ -522,6 +523,7 @@ class MainActivity : Activity() {
         currentScreen = "service"
         val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
+        var restoreSwitch: Switch? = null
         card(content, true) { block ->
             section(block, "Подключение")
             settingRow(block, "IP-адрес", store.host())
@@ -541,12 +543,15 @@ class MainActivity : Activity() {
                 textSize = 15f
                 setTextColor(0xFFD8DBE2.toInt())
                 isChecked = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
+                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFF5A93C.toInt())
+                trackTintList = android.content.res.ColorStateList.valueOf(0xFF565C66.toInt())
             }
+            restoreSwitch = restore
             block.addView(restore)
         }
         content.addView(actionButton("СОХРАНИТЬ") {
-            val restore = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
-            getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restore).apply()
+            getSharedPreferences("dali_settings", MODE_PRIVATE).edit()
+                .putBoolean("restore_states", restoreSwitch?.isChecked ?: false).apply()
             toast("Настройки сохранены.")
         }, LinearLayout.LayoutParams(dp(190), dp(48)).apply { topMargin = dp(10) })
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1287,7 +1292,13 @@ class MainActivity : Activity() {
     }
 
     private fun refreshHomeIfVisible() {
-        if (currentScreen == "home") showHome()
+        when (currentScreen) {
+            "home" -> showHome()
+            "groups" -> showGroupTable()
+            "lamps" -> showLampTable()
+            "relays" -> showRelays()
+            "scenes" -> showScenes()
+        }
     }
 
     private fun diagnoseFc16Reply(reply: ByteArray, expectedTx: Int, expectedStartAddress: Int = 0xA029): String {
