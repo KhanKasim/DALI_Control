@@ -159,10 +159,10 @@ class MainActivity : Activity() {
         }.show()
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            setPadding(dp(18), dp(verticalPaddingDp), dp(18), dp(verticalPaddingDp))
             if (minHeightDp > 0) minimumHeight = dp(minHeightDp)
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF242830.toInt())
@@ -267,7 +267,7 @@ class MainActivity : Activity() {
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
         workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 0.40f))
 
-        card(zone1, minHeightDp = 172) { block ->
+        card(zone1, minHeightDp = 172, verticalPaddingDp = 8) { block ->
             label(block, "ВСЕ", 20f)
             val allLevel = lamps.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
             addVerticalDimmingControls(block, allLevel) { level ->
@@ -299,7 +299,7 @@ class MainActivity : Activity() {
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
-            card(target, minHeightDp = 172) { block ->
+            card(target, minHeightDp = 172, verticalPaddingDp = 8) { block ->
                 label(block, group.name, 18f)
                 val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
                 addVerticalDimmingControls(block, selectedLevel) { level ->
@@ -312,11 +312,11 @@ class MainActivity : Activity() {
         val rightColumns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
         val relayColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val lampColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        rightColumns.addView(relayColumn, LinearLayout.LayoutParams(0, -1, 0.42f).apply { rightMargin = dp(7) })
-        rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.58f).apply { leftMargin = dp(7) })
+        rightColumns.addView(relayColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { rightMargin = dp(7) })
+        rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         relays.sortedBy { it.index }.forEach { relay ->
-            card(relayColumn, minHeightDp = 82) { block ->
+            card(relayColumn, minHeightDp = 82, verticalPaddingDp = 8) { block ->
                 label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
             }
         }
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            card(lampColumn, minHeightDp = 82) { block ->
+            card(lampColumn, minHeightDp = 82, verticalPaddingDp = 8) { block ->
                 label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
                     lampLevels[lamp.key] = level
