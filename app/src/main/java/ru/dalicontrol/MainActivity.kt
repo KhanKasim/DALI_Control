@@ -862,6 +862,7 @@ class MainActivity : Activity() {
                 lamps.filter { it.key in group.lampKeys }
                     .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
                     .forEach { lamp ->
+                        lampLevels[lamp.key] = level
                         val writeId = nextTx()
                         val statusId = nextTx()
                         val write = when (level) {
@@ -1125,6 +1126,7 @@ class MainActivity : Activity() {
 
     private fun setLamp(lamp: LampConfig, on: Boolean) {
         activeSceneId = null
+        lampLevels[lamp.key] = if (on) 100 else 0
         runNetwork("Команда ${lamp.label}") {
             val id = nextTx()
             val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
@@ -1145,6 +1147,7 @@ class MainActivity : Activity() {
 
     private fun setLampBrightness(lamp: LampConfig, percent: Int) {
         activeSceneId = null
+        lampLevels[lamp.key] = if (percent == -1) 0 else percent
         if (percent == -1) { setLamp(lamp, false); return }
         if (percent == 100) { setLamp(lamp, true); return }
         runNetwork("Яркость ${lamp.label}: $percent%") {
@@ -1166,6 +1169,7 @@ class MainActivity : Activity() {
 
     private fun setGroupBrightness(group: GroupConfig, percent: Int) {
         activeSceneId = null
+        lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = if (percent == -1) 0 else percent }
         if (percent == -1) { setGroup(group, false); return }
         if (percent == 100) { setGroup(group, true); return }
         val members = lamps.filter { it.key in group.lampKeys }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
@@ -1211,6 +1215,7 @@ class MainActivity : Activity() {
     }
     private fun setGroup(group: GroupConfig, on: Boolean) {
         activeSceneId = null
+        lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = if (on) 100 else 0 }
         val members = lamps.filter { it.key in group.lampKeys }
             .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         if (members.isEmpty()) { toast("В группе нет светильников."); return }
@@ -1333,8 +1338,8 @@ class MainActivity : Activity() {
                     result.contains("WRITE ERROR", ignoreCase = true)
                 connectionState = !communicationError
                 connectionStatusText?.apply {
-                    text = if (connectionState == true) "СВЯЗЬ: ЕСТЬ" else "СВЯЗЬ: НЕТ"
-                    setTextColor(if (connectionState == true) 0xFF81C784.toInt() else 0xFFE57373.toInt())
+                    text = "MEAN WELL DCL-02  ·  Modbus TCP  ·  " + if (connectionState == true) "онлайн" else "нет связи"
+                    setTextColor(0xFFF5A93C.toInt())
                 }
                 onComplete?.invoke()
                 append(result)
