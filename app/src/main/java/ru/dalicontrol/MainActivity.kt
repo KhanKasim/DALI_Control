@@ -157,8 +157,6 @@ class MainActivity : Activity() {
         val content = addScroll(page)
         val sortedLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         val visibleGroups = groups.filter { it.showOnHome }
-        val coveredByVisibleGroups = visibleGroups.flatMap { it.lampKeys }.toSet()
-        val visibleLamps = sortedLamps.filter { it.showOnHome && it.key !in coveredByVisibleGroups }
         card(content) { block ->
             addGroupHeader(block, "ВСЕ", "system:all", sortedLamps)
             val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
@@ -172,8 +170,6 @@ class MainActivity : Activity() {
                 if (members.isEmpty()) label(block, "В группе пока нет светильников.")
             }
         }
-        if (visibleLamps.isNotEmpty()) section(content, "ОТДЕЛЬНЫЕ СВЕТИЛЬНИКИ")
-        visibleLamps.forEach { lamp -> card(content) { addHomeLampRow(it, lamp) } }
         val homeRelays = relays.filter { it.showOnHome }.sortedBy { it.index }
         if (homeRelays.isNotEmpty()) {
             section(content, "РЕЛЕЙНЫЕ ВЫХОДЫ")
@@ -340,15 +336,12 @@ class MainActivity : Activity() {
 
     private fun showServiceMenu() {
         currentScreen = "service"
-        val page = baseScreen("СЕРВИСНОЕ МЕНЮ", true)
+        val page = baseScreen("НАСТРОЙКИ", true)
         val content = addScroll(page)
         listOf(
             "Подключение" to { showConnection() },
             "Конфигурация" to { showConfiguration() },
-            "Светильники" to { showLampTable() },
-            "Реле" to { showRelays() },
-            "Группы" to { showGroupTable() },
-            "Журнал" to { showJournal() },
+            "Журнал событий" to { showJournal() },
             "Диагностика" to { showDiagnostics() },
             "Сменить пароль" to { showPasswordChange() }
         ).forEach { (name, action) ->
