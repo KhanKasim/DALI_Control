@@ -152,7 +152,7 @@ class MainActivity : Activity() {
         top.addView(TextView(this).apply {
             text = "MEAN WELL DCL-02  •  Modbus TCP"; textSize = 12f; setTextColor(0xFFB0BEC5.toInt())
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(actionButton("⚙") { requestServiceAccess() })
+        // Settings are accessed through the main navigation; no duplicate home gear button.
         page.addView(top)
         val content = addScroll(page)
         val sortedLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
