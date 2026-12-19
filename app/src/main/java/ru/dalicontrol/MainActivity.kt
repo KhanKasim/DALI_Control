@@ -339,7 +339,7 @@ class MainActivity : Activity() {
     private fun addVerticalDimmingControls(parent: LinearLayout, selected: Int? = null, action: (Int) -> Unit) {
         listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
             parent.addView(stateButton(caption, selected == level, 0xFFF5A93C.toInt()) { action(level) },
-                LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(4) })
+                LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(3) })
         }
     }
 
