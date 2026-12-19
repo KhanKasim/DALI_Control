@@ -439,12 +439,21 @@ class MainActivity : Activity() {
         parent.addView(controls)
     }
 
-    private fun stateButton(text: String, active: Boolean, activeColor: Int, inactiveColor: Int = 0xFF455A64.toInt(), action: () -> Unit): Button =
-        actionButton(text, action).apply {
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                if (active) activeColor else inactiveColor
-            )
-            setTextColor(0xFFFFFFFF.toInt())
+    private fun stateButton(text: String, active: Boolean, activeColor: Int = 0xFFF5A93C.toInt(), inactiveColor: Int = 0xFF2F343D.toInt(), action: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (active) 0xFF181A20.toInt() else 0xFFD8DBE2.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (active) activeColor else inactiveColor)
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, if (active) activeColor else 0xFF3E4450.toInt())
+            }
+            minHeight = dp(42)
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setOnClickListener { action() }
         }
 
     private fun requestServiceAccess() {
@@ -509,17 +518,60 @@ class MainActivity : Activity() {
 
     private fun showServiceMenu() {
         currentScreen = "service"
-        val page = baseScreen("НАСТРОЙКИ", true)
+        val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
-        listOf(
-            "Подключение" to { showConnection() },
-            "Конфигурация" to { showConfiguration() },
-            "Журнал событий" to { showJournal() },
-            "Диагностика" to { showDiagnostics() },
-            "Сменить пароль" to { showPasswordChange() }
-        ).forEach { (name, action) ->
-            content.addView(actionButton(name.uppercase()) { action() }, LinearLayout.LayoutParams(-1, -2))
+        card(content) { block ->
+            section(block, "Подключение")
+            settingRow(block, "IP-адрес", store.host())
+            settingRow(block, "Порт", store.port().toString())
+            settingRow(block, "Адрес устройства", "255")
         }
+        card(content) { block ->
+            section(block, "Контроллер")
+            settingRow(block, "Модель", "Mean Well DCL-02")
+            settingRow(block, "Версия прошивки", "—")
+            settingRow(block, "Период опроса", "По запросу")
+        }
+        card(content) { block ->
+            section(block, "Система")
+            val restore = Switch(this).apply {
+                text = "Восстановление состояний при старте"
+                textSize = 15f
+                setTextColor(0xFFD8DBE2.toInt())
+                isChecked = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
+            }
+            block.addView(restore)
+            content.addView(actionButton("СОХРАНИТЬ") {
+                getSharedPreferences("dali_settings", MODE_PRIVATE).edit()
+                    .putBoolean("restore_states", restore.isChecked).apply()
+                toast("Настройки сохранены.")
+            }, LinearLayout.LayoutParams(dp(190), dp(48)).apply { topMargin = dp(10) })
+        }
+        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tools.addView(actionButton("КОНФИГУРАЦИЯ") { showConfiguration() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        tools.addView(actionButton("ЖУРНАЛ") { showJournal() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        tools.addView(actionButton("ДИАГНОСТИКА") { showDiagnostics() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        content.addView(tools)
+        content.addView(actionButton("СМЕНИТЬ ПАРОЛЬ") { showPasswordChange() }, LinearLayout.LayoutParams(dp(220), dp(42)))
+    }
+
+    private fun settingRow(parent: LinearLayout, name: String, value: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        row.addView(TextView(this).apply {
+            text = name
+            textSize = 15f
+            setTextColor(0xFFD8DBE2.toInt())
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply {
+            text = value
+            textSize = 15f
+            setTextColor(0xFF949AA3.toInt())
+        })
+        parent.addView(row)
     }
 
     private fun showConfiguration() {
@@ -575,23 +627,21 @@ class MainActivity : Activity() {
         currentScreen = "lamps"
         val page = baseScreen("СВЕТИЛЬНИКИ", true) { showAddLampDialog() }
         val content = addScroll(page)
-        label(content, "ИНДИВИДУАЛЬНОЕ УПРАВЛЕНИЕ СВЕТИЛЬНИКАМИ")
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 7, 0, 7)
+            card(content) { block ->
+                label(block, lamp.label, 20f)
+                val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
+                label(block, "Входит в группы: $memberships", 14f)
+                addDimmingControls(block, lampLevels[lamp.key]) { level ->
+                    lampLevels[lamp.key] = level
+                    setLampBrightness(lamp, if (level == 0) -1 else level)
+                }
+                block.setOnLongClickListener {
+                    AlertDialog.Builder(this).setTitle(lamp.label)
+                        .setItems(arrayOf("Удалить светильник")) { _, _ -> confirmDeleteLamp(lamp) }.show()
+                    true
+                }
             }
-            val groupsText = groups.filter { it.id in lamp.groupIds }.joinToString(", ") { it.name }.ifBlank { "—" }
-            label(row, "${lamp.label}     $groupsText")
-            addDimmingControls(row) { percent -> activeSceneId = null; setLampBrightness(lamp, percent) }
-            val controls = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-            controls.addView(actionButton("УДАЛИТЬ") { confirmDeleteLamp(lamp) })
-            row.addView(controls)
-            card(content) { block -> block.addView(row) }
         }
     }
 
@@ -662,25 +712,29 @@ class MainActivity : Activity() {
         currentScreen = "groups"
         val page = baseScreen("ГРУППЫ", true) { showCreateGroupDialog() }
         val content = addScroll(page)
-        label(content, "СОСТАВ И ОПЕРАТИВНЫЙ ВЫБОР ГРУПП")
         groups.toList().forEach { group ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
-            val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
-            label(row, "${group.name}     $members")
-            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val visible = CheckBox(this).apply {
-                text = "На главном"; isChecked = group.showOnHome; setTextColor(0xFFFFFFFF.toInt())
-                setOnCheckedChangeListener { _, checked ->
-                    updateGroup(group.id) { it.copy(showOnHome = checked) }
-                    showGroupTable()
+            card(content) { block ->
+                label(block, group.name, 20f)
+                val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
+                label(block, "Состав: $members", 14f)
+                val level = group.lampKeys.mapNotNull { lampLevels[it] }.distinct().singleOrNull()
+                addDimmingControls(block, level) { percent ->
+                    lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = percent }
+                    setGroupBrightness(group, if (percent == 0) -1 else percent)
+                }
+                block.setOnClickListener { showGroupMembersDialog(group) }
+                block.setOnLongClickListener {
+                    AlertDialog.Builder(this).setTitle(group.name)
+                        .setItems(arrayOf("Изменить состав", "Переименовать", "Удалить")) { _, which ->
+                            when (which) {
+                                0 -> showGroupMembersDialog(group)
+                                1 -> showRenameGroupDialog(group)
+                                2 -> confirmDeleteGroup(group)
+                            }
+                        }.show()
+                    true
                 }
             }
-            controls.addView(visible, LinearLayout.LayoutParams(0, -2, 1f))
-            controls.addView(actionButton("СОСТАВ") { showGroupMembersDialog(group) })
-            controls.addView(actionButton("ИМЯ") { showRenameGroupDialog(group) })
-            controls.addView(actionButton("УДАЛИТЬ") { confirmDeleteGroup(group) })
-            row.addView(controls)
-            card(content) { block -> block.addView(row) }
         }
     }
 
@@ -688,21 +742,27 @@ class MainActivity : Activity() {
         currentScreen = "scenes"
         val page = baseScreen("СЦЕНЫ", false) { showCreateSceneDialog() }
         val content = addScroll(page)
-        if (scenes.isEmpty()) label(content, "Сцены пока не созданы. Нажмите +, чтобы добавить первую.")
         scenes.forEach { scene ->
             card(content) { block ->
-                label(block, scene.name, 18f)
-                label(block, if (activeSceneId == scene.id) "АКТИВНАЯ СЦЕНА" else
-                    scene.groupLevels.entries.joinToString("  •  ") { entry ->
-                        val groupName = groups.firstOrNull { it.id == entry.key }?.name ?: "Удалённая группа"
-                        "$groupName: ${levelLabel(entry.value)}"
-                    }.ifBlank { "Группы не назначены" }, 12f)
+                label(block, scene.name, 20f)
+                val names = scene.groupLevels.keys.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
+                label(block, "Группы: \${names.joinToString(", ").ifBlank { "—" }}", 14f)
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                controls.addView(actionButton("ВКЛ") { activateScene(scene) }, LinearLayout.LayoutParams(0, -2, 1f))
-                controls.addView(actionButton("ВЫКЛ") { deactivateScene(scene) }, LinearLayout.LayoutParams(0, -2, 1f))
-                controls.addView(actionButton("ИЗМЕНИТЬ") { showSceneEditorDialog(scene) }, LinearLayout.LayoutParams(0, -2, 1f))
-                controls.addView(actionButton("×") { confirmDeleteScene(scene) }, LinearLayout.LayoutParams(0, -2, 0.45f))
+                controls.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) {
+                    deactivateScene(scene)
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
+                controls.addView(stateButton("ВКЛ", activeSceneId == scene.id) {
+                    activateScene(scene)
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
                 block.addView(controls)
+                block.setOnClickListener { showSceneEditorDialog(scene) }
+                block.setOnLongClickListener {
+                    AlertDialog.Builder(this).setTitle(scene.name)
+                        .setItems(arrayOf("Изменить", "Удалить")) { _, which ->
+                            if (which == 0) showSceneEditorDialog(scene) else confirmDeleteScene(scene)
+                        }.show()
+                    true
+                }
             }
         }
     }
@@ -850,23 +910,30 @@ class MainActivity : Activity() {
         currentScreen = "relays"
         val page = baseScreen("РЕЛЕ")
         val content = addScroll(page)
-        label(content, "Четыре встроенных релейных выхода Mean Well DCL-02.")
         relays.sortedBy { it.index }.forEach { relay ->
             card(content) { block ->
-                addRelayControlRow(block, relay)
-                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                val visible = CheckBox(this).apply {
-                    text = "Показывать на главной"; isChecked = relay.showOnHome; setTextColor(0xFFFFFFFF.toInt())
-                    setOnCheckedChangeListener { _, checked ->
-                        val i = relays.indexOfFirst { it.index == relay.index }
-                        if (i >= 0) relays[i] = relays[i].copy(showOnHome = checked)
-                        persist()
-                        if (currentScreen == "relays") showRelays()
-                    }
-                }
-                controls.addView(visible, LinearLayout.LayoutParams(0, -2, 1f))
-                controls.addView(actionButton("ПЕРЕИМЕНОВАТЬ") { renameRelay(relay) })
+                label(block, relay.name, 20f)
+                label(block, "Нагрузка: —", 14f)
+                val state = relayStatuses[relay.index]
+                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                controls.addView(stateButton("ВЫКЛ", state == false) {
+                    setRelay(relay.index, false)
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
+                controls.addView(stateButton("ВКЛ", state == true) {
+                    setRelay(relay.index, true)
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
                 block.addView(controls)
+                block.setOnLongClickListener {
+                    AlertDialog.Builder(this).setTitle(relay.name)
+                        .setItems(arrayOf("Переименовать", "Показывать на Пульте: " + if (relay.showOnHome) "да" else "нет")) { _, which ->
+                            if (which == 0) renameRelay(relay) else {
+                                val i = relays.indexOfFirst { it.index == relay.index }
+                                if (i >= 0) relays[i] = relays[i].copy(showOnHome = !relay.showOnHome)
+                                persist(); showRelays()
+                            }
+                        }.show()
+                    true
+                }
             }
         }
     }
