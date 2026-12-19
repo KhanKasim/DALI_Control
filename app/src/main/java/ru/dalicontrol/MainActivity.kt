@@ -433,7 +433,7 @@ class MainActivity : Activity() {
         currentScreen = "lamps"
         val page = baseScreen("СВЕТИЛЬНИКИ", true) { showAddLampDialog() }
         val content = addScroll(page)
-        label(content, "Светильник  |  Группа  |  На главном")
+        label(content, "ИНДИВИДУАЛЬНОЕ УПРАВЛЕНИЕ СВЕТИЛЬНИКАМИ")
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -446,20 +446,10 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val visible = CheckBox(this).apply {
-                text = "На главном"
-                isChecked = lamp.showOnHome
-                setTextColor(0xFFFFFFFF.toInt())
-                setOnCheckedChangeListener { _, checked ->
-                    updateLamp(lamp.key) { it.copy(showOnHome = checked) }
-                    showLampTable()
-                }
-            }
-            controls.addView(visible, LinearLayout.LayoutParams(0, -2, 1f))
+            controls.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
             controls.addView(actionButton("УДАЛИТЬ") { confirmDeleteLamp(lamp) })
             row.addView(controls)
-            content.addView(row)
-            content.addView(View(this).apply { setBackgroundColor(0xFF45515C.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+            card(content) { block -> block.addView(row) }
         }
     }
 
@@ -530,7 +520,7 @@ class MainActivity : Activity() {
         currentScreen = "groups"
         val page = baseScreen("ГРУППЫ", true) { showCreateGroupDialog() }
         val content = addScroll(page)
-        label(content, "Группа  |  Состав  |  На главном")
+        label(content, "СОСТАВ И ОПЕРАТИВНЫЙ ВЫБОР ГРУПП")
         groups.toList().forEach { group ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
             val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
@@ -547,8 +537,8 @@ class MainActivity : Activity() {
             controls.addView(actionButton("СОСТАВ") { showGroupMembersDialog(group) })
             controls.addView(actionButton("ИМЯ") { showRenameGroupDialog(group) })
             controls.addView(actionButton("УДАЛИТЬ") { confirmDeleteGroup(group) })
-            row.addView(controls); content.addView(row)
-            content.addView(View(this).apply { setBackgroundColor(0xFF45515C.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+            row.addView(controls)
+            card(content) { block -> block.addView(row) }
         }
     }
 
