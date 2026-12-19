@@ -426,6 +426,7 @@ class MainActivity : Activity() {
         currentScreen = "service"
         val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
+
         card(content) { block ->
             section(block, "Подключение")
             settingRow(block, "IP-адрес", store.host())
@@ -468,6 +469,24 @@ class MainActivity : Activity() {
             getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
             toast("Настройки сохранены.")
         }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
+
+        card(content) { block ->
+            section(block, "Сервисные функции")
+            val tools = listOf(
+                "Подключение" to { showConnection() },
+                "Конфигурация" to { showConfiguration() },
+                "Светильники" to { showLampTable() },
+                "Реле" to { showRelays() },
+                "Группы" to { showGroupTable() },
+                "Журнал" to { showJournal() },
+                "Диагностика" to { showDiagnostics() },
+                "Сменить пароль" to { showPasswordChange() }
+            )
+            tools.forEach { (caption, action) ->
+                block.addView(actionButton(caption.uppercase()) { action() },
+                    LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
+            }
+        }
     }
     private fun showSettingsToolsDialog() {
         AlertDialog.Builder(this).setTitle("Дополнительные функции")
