@@ -72,11 +72,15 @@ class MainActivity : Activity() {
             val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(10, 14, 10, 10); setBackgroundColor(0xFF171B20.toInt()) }
             label(nav, "DALI CONTROL", 16f)
             listOf(
-                "ГЛАВНАЯ" to { showHome() },
-                "СЦЕНЫ" to { showScenes() },
+                "ПУЛЬТ" to { showHome() },
                 "ГРУППЫ" to { showGroupTable() },
+                "СВЕТИЛЬНИКИ" to { showLampTable() },
+                "РЕЛЕ" to { showRelays() },
+                "СЦЕНЫ" to { showScenes() },
                 "НАСТРОЙКИ" to { requestServiceAccess() }
-            ).forEach { (caption, action) -> nav.addView(actionButton(caption, action), LinearLayout.LayoutParams(-1, 52).apply { topMargin = 5 }) }
+            ).forEach { (caption, action) ->
+                nav.addView(actionButton(caption, action), LinearLayout.LayoutParams(-1, 54).apply { topMargin = 7 })
+            }
             outer.addView(nav, LinearLayout.LayoutParams(178, -1))
             outer.addView(root, LinearLayout.LayoutParams(0, -1, 1f))
             setContentView(outer)
@@ -85,13 +89,15 @@ class MainActivity : Activity() {
     }
 
     private fun showNavigationMenu() {
-        val entries = arrayOf("Главная", "Сцены", "Группы", "Настройки")
+        val entries = arrayOf("Пульт", "Группы", "Светильники", "Реле", "Сцены", "Настройки")
         AlertDialog.Builder(this).setTitle("DALI Control").setItems(entries) { _, which ->
             when (which) {
                 0 -> showHome()
-                1 -> showScenes()
-                2 -> showGroupTable()
-                3 -> requestServiceAccess()
+                1 -> showGroupTable()
+                2 -> showLampTable()
+                3 -> showRelays()
+                4 -> showScenes()
+                5 -> requestServiceAccess()
             }
         }.show()
     }
@@ -141,7 +147,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         currentScreen = "home"
-        val page = baseScreen("ГЛАВНАЯ")
+        val page = baseScreen("ПУЛЬТ")
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(TextView(this).apply {
             text = "MEAN WELL DCL-02  •  Modbus TCP"; textSize = 12f; setTextColor(0xFFB0BEC5.toInt())
