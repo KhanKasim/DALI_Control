@@ -171,7 +171,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(112) else -2).apply { bottomMargin = dp(12) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(118) else -2).apply { bottomMargin = dp(if (fixedHeight) 8 else 12) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
         }
         val featuredScene = scenes.firstOrNull { it.name.equals("Проектор", true) } ?: scenes.firstOrNull()
         featuredScene?.let { scene ->
-            card(zone1, minHeightDp = 220) { block ->
+            card(zone1, minHeightDp = 172) { block ->
                 label(block, scene.name, 17f)
                 val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 row.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) { deactivateScene(scene) },
@@ -616,7 +616,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(5), 0, dp(5))
+            setPadding(0, dp(14), 0, dp(14))
         }
         row.addView(TextView(this).apply {
             text = name
