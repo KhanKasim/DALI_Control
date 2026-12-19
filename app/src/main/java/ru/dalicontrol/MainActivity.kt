@@ -159,11 +159,11 @@ class MainActivity : Activity() {
         }.show()
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 148, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(14))
-            minimumHeight = dp(minHeightDp)
+            if (minHeightDp > 0) minimumHeight = dp(minHeightDp)
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF242830.toInt())
                 cornerRadius = dp(16).toFloat()
@@ -171,7 +171,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(148) else -2).apply { bottomMargin = dp(12) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(112) else -2).apply { bottomMargin = dp(12) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -267,7 +267,7 @@ class MainActivity : Activity() {
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
         workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 0.40f))
 
-        card(zone1, minHeightDp = 220) { block ->
+        card(zone1, minHeightDp = 172) { block ->
             label(block, "ВСЕ", 20f)
             val allLevel = lamps.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
             addVerticalDimmingControls(block, allLevel) { level ->
@@ -299,7 +299,7 @@ class MainActivity : Activity() {
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
-            card(target, minHeightDp = 220) { block ->
+            card(target, minHeightDp = 172) { block ->
                 label(block, group.name, 18f)
                 val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
                 addVerticalDimmingControls(block, selectedLevel) { level ->
@@ -316,7 +316,7 @@ class MainActivity : Activity() {
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.58f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         relays.sortedBy { it.index }.forEach { relay ->
-            card(relayColumn, minHeightDp = 100) { block ->
+            card(relayColumn, minHeightDp = 82) { block ->
                 label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
             }
         }
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            card(lampColumn, minHeightDp = 100) { block ->
+            card(lampColumn, minHeightDp = 82) { block ->
                 label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
                     lampLevels[lamp.key] = level
@@ -354,7 +354,7 @@ class MainActivity : Activity() {
     private fun addVerticalDimmingControls(parent: LinearLayout, selected: Int? = null, action: (Int) -> Unit) {
         listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
             parent.addView(stateButton(caption, selected == level, 0xFFF5A93C.toInt()) { action(level) },
-                LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(3) })
+                LinearLayout.LayoutParams(-1, dp(24)).apply { bottomMargin = dp(2) })
         }
     }
 
@@ -362,7 +362,7 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
             controls.addView(stateButton(caption, lampLevels[lamp.key] == level, 0xFFF5A93C.toInt(), fontSize = 11f) { action(level) },
-                LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
+                LinearLayout.LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
         }
         parent.addView(controls)
     }
@@ -452,7 +452,7 @@ class MainActivity : Activity() {
         listOf("ВЫКЛ" to -1, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, value) ->
             val selected = if (value == -1) selectedLevel == 0 else selectedLevel == value
             controls.addView(stateButton(caption, selected) { action(value) },
-                LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
+                LinearLayout.LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
         }
         parent.addView(controls)
     }
@@ -571,8 +571,8 @@ class MainActivity : Activity() {
                 textSize = 15f
                 setTextColor(0xFFD8DBE2.toInt())
             }, LinearLayout.LayoutParams(0, dp(46), 1f))
-            toggleRow.addView(offButton, LinearLayout.LayoutParams(dp(110), dp(44)).apply { rightMargin = dp(6) })
-            toggleRow.addView(onButton, LinearLayout.LayoutParams(dp(110), dp(44)))
+            toggleRow.addView(offButton, LinearLayout.LayoutParams(dp(78), dp(32)).apply { rightMargin = dp(6) })
+            toggleRow.addView(onButton, LinearLayout.LayoutParams(dp(78), dp(32)))
             block.addView(toggleRow)
         }
         val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
@@ -808,10 +808,10 @@ class MainActivity : Activity() {
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 controls.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) {
                     deactivateScene(scene)
-                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
+                }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(6) })
                 controls.addView(stateButton("ВКЛ", activeSceneId == scene.id) {
                     activateScene(scene)
-                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
+                }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { leftMargin = dp(6) })
                 block.addView(controls)
                 block.setOnClickListener { showSceneEditorDialog(scene) }
                 block.setOnLongClickListener {
