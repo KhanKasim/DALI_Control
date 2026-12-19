@@ -3,7 +3,7 @@ name: Build DALI Control APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "diagnostics/fc16-response", "feature/relays-scenes-tablet-ui" ]
+    branches: [ "main", "diagnostics/fc16-response", "feature/relays-scenes-tablet-ui", "release/1.0-redesign" ]
 
 permissions:
   contents: read
