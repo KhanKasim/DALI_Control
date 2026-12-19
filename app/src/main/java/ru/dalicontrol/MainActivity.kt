@@ -142,7 +142,7 @@ class MainActivity : Activity() {
         }.show()
     }
 
-    private fun card(parent: LinearLayout, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(14))
@@ -154,7 +154,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(168) else -2).apply { bottomMargin = dp(12) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -180,8 +180,8 @@ class MainActivity : Activity() {
     private fun section(parent: LinearLayout, text: String) {
         parent.addView(TextView(this).apply {
             this.text = text
-            textSize = 16f
-            setTextColor(0xFFFFB74D.toInt())
+            textSize = 20f
+            setTextColor(0xFFF5A93C.toInt())
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(14), 0, dp(7))
         })
@@ -203,7 +203,7 @@ class MainActivity : Activity() {
             this.text = text
             isAllCaps = false
             textSize = 13f
-            setTextColor(0xFFE7EAED.toInt())
+            setTextColor(0xFFD8DBE2.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF2F343D.toInt())
                 cornerRadius = dp(9).toFloat()
@@ -252,7 +252,7 @@ class MainActivity : Activity() {
 
         card(zone1) { block ->
             label(block, "ВСЕ", 20f)
-            addVerticalDimmingControls(block) { level ->
+            addVerticalDimmingControls(block, 0) { level ->
                 val all = GroupConfig("system:all", "ВСЕ", true, lamps.map { it.key }.toSet())
                 lamps.forEach { lamp -> lampLevels[lamp.key] = level }
                 setGroupBrightness(all, if (level == 0) -1 else level)
@@ -283,7 +283,8 @@ class MainActivity : Activity() {
             val members = lamps.filter { it.key in group.lampKeys }
             card(target) { block ->
                 label(block, group.name, 18f)
-                addVerticalDimmingControls(block) { level ->
+                val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
+                addVerticalDimmingControls(block, selectedLevel) { level ->
                     members.forEach { lamp -> lampLevels[lamp.key] = level }
                     setGroupBrightness(group, if (level == 0) -1 else level)
                 }
@@ -297,7 +298,7 @@ class MainActivity : Activity() {
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.58f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         section(relayColumn, "РЕЛЕ")
-        relays.sortedBy { it.index }.forEach { relay ->
+        relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
             card(relayColumn) { block ->
                 label(block, relay.name, 15f)
                 val state = relayStatuses[relay.index]
@@ -521,7 +522,7 @@ class MainActivity : Activity() {
         currentScreen = "service"
         val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
-        card(content) { block ->
+        card(content, true) { block ->
             section(block, "Подключение")
             settingRow(block, "IP-адрес", store.host())
             settingRow(block, "Порт", store.port().toString())
