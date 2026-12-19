@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private val scenes = mutableListOf<SceneConfig>()
     private val statuses = mutableMapOf<String, Boolean>()
     private val relayStatuses = mutableMapOf<Int, Boolean>()
+    private val lampLevels = mutableMapOf<String, Int>()
     private var activeSceneId: String? = null
     private val activeGroupOperations = mutableSetOf<String>()
     private var currentScreen = "home"
@@ -169,6 +170,10 @@ class MainActivity : Activity() {
         row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) dp(listWidth) else -1, 0, 1f))
         if (tablet) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         parent.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (currentScreen != "home") connectionStatusText?.let { footer ->
+            (footer.parent as? android.view.ViewGroup)?.removeView(footer)
+            root.addView(footer)
+        }
         return content
     }
 
@@ -230,33 +235,119 @@ class MainActivity : Activity() {
     private fun showHome() {
         currentScreen = "home"
         val page = baseScreen("ПУЛЬТ")
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply {
-            text = "MEAN WELL DCL-02  •  Modbus TCP"; textSize = 12f; setTextColor(0xFFB0BEC5.toInt())
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        // Settings are accessed through the main navigation; no duplicate home gear button.
-        page.addView(top)
-        val content = addScroll(page)
-        val sortedLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
-        val visibleGroups = groups.filter { it.showOnHome }
-        card(content) { block ->
-            addGroupHeader(block, "ВСЕ", "system:all", sortedLamps)
-            val allGroup = GroupConfig("system:all", "ВСЕ", true, sortedLamps.map { it.key }.toSet())
-            addDimmingControls(block) { percent -> activeSceneId = null; setGroupBrightness(allGroup, percent) }
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(0, dp(12), 0, 0)
         }
-        visibleGroups.forEach { group ->
-            val members = sortedLamps.filter { it.key in group.lampKeys }
-            card(content) { block ->
-                addGroupHeader(block, group.name, group.id, members)
-                addDimmingControls(block) { percent -> activeSceneId = null; setGroupBrightness(group, percent) }
-                if (members.isEmpty()) label(block, "В группе пока нет светильников.")
+        page.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
+        val zone1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, dp(12), 0) }
+        val zone2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0) }
+        val zone3 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+        workspace.addView(zone1, LinearLayout.LayoutParams(0, -1, 0.22f))
+        workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
+        workspace.addView(zone2, LinearLayout.LayoutParams(0, -1, 0.49f))
+        workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
+        workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 0.29f))
+
+        card(zone1) { block ->
+            label(block, "ВСЕ", 20f)
+            addVerticalDimmingControls(block) { level ->
+                val all = GroupConfig("system:all", "ВСЕ", true, lamps.map { it.key }.toSet())
+                lamps.forEach { lamp -> lampLevels[lamp.key] = level }
+                setGroupBrightness(all, if (level == 0) -1 else level)
             }
         }
-        val homeRelays = relays.filter { it.showOnHome }.sortedBy { it.index }
-        if (homeRelays.isNotEmpty()) {
-            section(content, "РЕЛЕЙНЫЕ ВЫХОДЫ")
-            homeRelays.forEach { relay -> card(content) { addRelayControlRow(it, relay) } }
+        section(zone1, "СЦЕНЫ")
+        scenes.forEach { scene ->
+            card(zone1) { block ->
+                label(block, scene.name, 17f)
+                val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                row.addView(stateButton("ВЫКЛ", activeSceneId != scene.id, 0xFFF5A93C.toInt()) { deactivateScene(scene) },
+                    LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
+                row.addView(stateButton("ВКЛ", activeSceneId == scene.id, 0xFFF5A93C.toInt()) { activateScene(scene) },
+                    LinearLayout.LayoutParams(-1, dp(42)))
+                block.addView(row)
+            }
         }
+
+        val groupColumns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        val leftGroups = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val rightGroups = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        groupColumns.addView(leftGroups, LinearLayout.LayoutParams(0, -1, 1f).apply { rightMargin = dp(8) })
+        groupColumns.addView(rightGroups, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(8) })
+        zone2.addView(groupColumns)
+        val visibleGroups = groups.filter { it.showOnHome }
+        visibleGroups.forEachIndexed { index, group ->
+            val target = if (index % 2 == 0) leftGroups else rightGroups
+            val members = lamps.filter { it.key in group.lampKeys }
+            card(target) { block ->
+                label(block, group.name, 18f)
+                addVerticalDimmingControls(block) { level ->
+                    members.forEach { lamp -> lampLevels[lamp.key] = level }
+                    setGroupBrightness(group, if (level == 0) -1 else level)
+                }
+            }
+        }
+
+        val rightColumns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+        val relayColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val lampColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        rightColumns.addView(relayColumn, LinearLayout.LayoutParams(0, -1, 0.42f).apply { rightMargin = dp(7) })
+        rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.58f).apply { leftMargin = dp(7) })
+        zone3.addView(rightColumns)
+        section(relayColumn, "РЕЛЕ")
+        relays.sortedBy { it.index }.forEach { relay ->
+            card(relayColumn) { block ->
+                label(block, relay.name, 15f)
+                val state = relayStatuses[relay.index]
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(stateButton("ВЫКЛ", state == false, 0xFFF5A93C.toInt()) { setRelay(relay.index, false) },
+                    LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(3) })
+                row.addView(stateButton("ВКЛ", state == true, 0xFFF5A93C.toInt()) { setRelay(relay.index, true) },
+                    LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(3) })
+                block.addView(row)
+            }
+        }
+        section(lampColumn, "СВЕТИЛЬНИКИ")
+        lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
+            card(lampColumn) { block ->
+                label(block, lamp.label, 15f)
+                addCompactDimmingControls(block, lamp) { level ->
+                    lampLevels[lamp.key] = level
+                    setLampBrightness(lamp, if (level == 0) -1 else level)
+                }
+            }
+        }
+    }
+
+    private fun dashedDivider(): View = object : View(this) {
+        private val paint = android.graphics.Paint(1).apply {
+            color = 0xFF565C66.toInt()
+            strokeWidth = dp(2).toFloat()
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(7).toFloat(), dp(7).toFloat()), 0f)
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val x = width / 2f
+            canvas.drawLine(x, 0f, x, height.toFloat(), paint)
+        }
+    }
+
+    private fun addVerticalDimmingControls(parent: LinearLayout, selected: Int? = null, action: (Int) -> Unit) {
+        listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
+            parent.addView(stateButton(caption, selected == level, 0xFFF5A93C.toInt()) { action(level) },
+                LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(4) })
+        }
+    }
+
+    private fun addCompactDimmingControls(parent: LinearLayout, lamp: LampConfig, action: (Int) -> Unit) {
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
+            controls.addView(stateButton(caption, lampLevels[lamp.key] == level, 0xFFF5A93C.toInt()) { action(level) },
+                LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
+        }
+        parent.addView(controls)
     }
 
     private fun addRelayControlRow(parent: LinearLayout, relay: RelayConfig) {
