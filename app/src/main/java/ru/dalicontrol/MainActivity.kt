@@ -1208,7 +1208,12 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
-        if (currentScreen != "home") showHome() else super.onBackPressed()
+        when (currentScreen) {
+            "connection", "configuration", "journal", "diagnostics" -> showServiceMenu()
+            "service" -> showHome()
+            "home" -> super.onBackPressed()
+            else -> showHome()
+        }
     }
 
     override fun onDestroy() {
