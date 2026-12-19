@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private var activeSceneId: String? = null
     private val activeGroupOperations = mutableSetOf<String>()
     private var currentScreen = "home"
+    private var connectionState: Boolean? = null
+    private var connectionStatusText: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +68,22 @@ class MainActivity : Activity() {
             resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 8 })
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        connectionStatusText = TextView(this).apply {
+            text = when (connectionState) {
+                true -> "СВЯЗЬ: ЕСТЬ"
+                false -> "СВЯЗЬ: НЕТ"
+                null -> "СВЯЗЬ: ПРОВЕРКА"
+            }
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(when (connectionState) {
+                true -> 0xFF81C784.toInt()
+                false -> 0xFFE57373.toInt()
+                null -> 0xFFB0BEC5.toInt()
+            })
+            setPadding(12, 0, 4, 0)
+        }
+        header.addView(connectionStatusText)
         root.addView(header)
         if (tabletLandscape) {
             val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(0xFF171B20.toInt()) }
@@ -1115,6 +1133,17 @@ class MainActivity : Activity() {
                 "ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
             }
             runOnUiThread {
+                val communicationError = result.contains("ОШИБКА", ignoreCase = true) ||
+                    result.contains("MODBUS EXCEPTION", ignoreCase = true) ||
+                    result.contains("READ ERROR", ignoreCase = true) ||
+                    result.contains("RESPONSE ERROR", ignoreCase = true) ||
+                    result.contains("CONTROL ERROR", ignoreCase = true) ||
+                    result.contains("WRITE ERROR", ignoreCase = true)
+                connectionState = !communicationError
+                connectionStatusText?.apply {
+                    text = if (connectionState == true) "СВЯЗЬ: ЕСТЬ" else "СВЯЗЬ: НЕТ"
+                    setTextColor(if (connectionState == true) 0xFF81C784.toInt() else 0xFFE57373.toInt())
+                }
                 onComplete?.invoke()
                 append(result)
             }
