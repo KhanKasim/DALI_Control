@@ -122,9 +122,6 @@ class MainActivity : Activity() {
                         "service" -> if (currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")) showServiceMenu() else requestServiceAccess()
                     }
                 }
-                setOnLongClickListener {
-                    if (target == "service" && currentScreen == "service") { showSettingsToolsDialog(); true } else false
-                }
             }
             val tabWeight = when (target) {
                 "home" -> 0.9f
@@ -487,17 +484,6 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(7) })
             }
         }
-    }
-    private fun showSettingsToolsDialog() {
-        AlertDialog.Builder(this).setTitle("Дополнительные функции")
-            .setItems(arrayOf("Конфигурация", "Журнал", "Диагностика", "Сменить пароль")) { _, which ->
-                when (which) {
-                    0 -> showConfiguration()
-                    1 -> showJournal()
-                    2 -> showDiagnostics()
-                    3 -> showPasswordChange()
-                }
-            }.show()
     }
     private fun contextLabel(parent: LinearLayout, text: String, size: Float = 14f) {
         parent.addView(TextView(this).apply {
