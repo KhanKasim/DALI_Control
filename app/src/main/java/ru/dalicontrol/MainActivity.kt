@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         val tablet = resources.configuration.smallestScreenWidthDp >= 600
         val listWidth = if (tablet) (availableWidth * 0.62f).toInt() else -1
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) dp(listWidth) else -1, 0, 1f))
+        row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) listWidth else -1, 0, 1f))
         if (tablet) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         parent.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
         if (currentScreen != "home") connectionStatusText?.let { footer ->
@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         parent.addView(TextView(this).apply {
             this.text = text
             textSize = size
-            setTextColor(0xFFE0E0E0.toInt())
+            setTextColor(0xFFD8DBE2.toInt())
             setPadding(0, dp(4), 0, dp(4))
         })
     }
@@ -376,7 +376,7 @@ class MainActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "ГРУППА"
             textSize = 16f
-            setTextColor(0xFFFFB74D.toInt())
+            setTextColor(0xFFF5A93C.toInt())
             typeface = Typeface.DEFAULT_BOLD
         })
         if (groupId in activeGroupOperations) {
@@ -528,13 +528,13 @@ class MainActivity : Activity() {
             settingRow(block, "Порт", store.port().toString())
             settingRow(block, "Адрес устройства", "255")
         }
-        card(content) { block ->
+        card(content, true) { block ->
             section(block, "Контроллер")
             settingRow(block, "Модель", "Mean Well DCL-02")
             settingRow(block, "Версия прошивки", "—")
             settingRow(block, "Период опроса", "По запросу")
         }
-        card(content) { block ->
+        card(content, true) { block ->
             section(block, "Система")
             val restore = Switch(this).apply {
                 text = "Восстановление состояний при старте"
@@ -543,12 +543,12 @@ class MainActivity : Activity() {
                 isChecked = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
             }
             block.addView(restore)
-            content.addView(actionButton("СОХРАНИТЬ") {
-                getSharedPreferences("dali_settings", MODE_PRIVATE).edit()
-                    .putBoolean("restore_states", restore.isChecked).apply()
-                toast("Настройки сохранены.")
-            }, LinearLayout.LayoutParams(dp(190), dp(48)).apply { topMargin = dp(10) })
         }
+        content.addView(actionButton("СОХРАНИТЬ") {
+            val restore = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
+            getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restore).apply()
+            toast("Настройки сохранены.")
+        }, LinearLayout.LayoutParams(dp(190), dp(48)).apply { topMargin = dp(10) })
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tools.addView(actionButton("КОНФИГУРАЦИЯ") { showConfiguration() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(actionButton("ЖУРНАЛ") { showJournal() }, LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -630,7 +630,7 @@ class MainActivity : Activity() {
         val page = baseScreen("СВЕТИЛЬНИКИ", true) { showAddLampDialog() }
         val content = addScroll(page)
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            card(content) { block ->
+            card(content, true) { block ->
                 label(block, lamp.label, 20f)
                 val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
                 label(block, "Входит в группы: $memberships", 14f)
@@ -715,7 +715,7 @@ class MainActivity : Activity() {
         val page = baseScreen("ГРУППЫ", true) { showCreateGroupDialog() }
         val content = addScroll(page)
         groups.toList().forEach { group ->
-            card(content) { block ->
+            card(content, true) { block ->
                 label(block, group.name, 20f)
                 val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
                 label(block, "Состав: $members", 14f)
@@ -745,10 +745,10 @@ class MainActivity : Activity() {
         val page = baseScreen("СЦЕНЫ", false) { showCreateSceneDialog() }
         val content = addScroll(page)
         scenes.forEach { scene ->
-            card(content) { block ->
+            card(content, true) { block ->
                 label(block, scene.name, 20f)
                 val names = scene.groupLevels.keys.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
-                label(block, "Группы: \${names.joinToString(", ").ifBlank { "—" }}", 14f)
+                label(block, "Группы: ${names.joinToString(", ").ifBlank { "—" }}", 14f)
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 controls.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) {
                     deactivateScene(scene)
@@ -914,7 +914,7 @@ class MainActivity : Activity() {
         val page = baseScreen("РЕЛЕ")
         val content = addScroll(page)
         relays.sortedBy { it.index }.forEach { relay ->
-            card(content) { block ->
+            card(content, true) { block ->
                 label(block, relay.name, 20f)
                 label(block, "Нагрузка: —", 14f)
                 val state = relayStatuses[relay.index]
@@ -1105,6 +1105,7 @@ class MainActivity : Activity() {
         (log.parent as? android.view.ViewGroup)?.removeView(log)
         val scroll = ScrollView(this).apply { addView(log) }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        connectionStatusText?.let { footer -> (footer.parent as? android.view.ViewGroup)?.removeView(footer); page.addView(footer) }
     }
 
     private fun showDiagnostics() {
