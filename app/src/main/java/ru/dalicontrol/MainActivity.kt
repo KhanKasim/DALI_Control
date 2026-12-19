@@ -56,54 +56,74 @@ class MainActivity : Activity() {
     private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(12))
-            setBackgroundColor(0xFF20252B.toInt())
+            setPadding(dp(18), dp(12), dp(18), dp(10))
+            setBackgroundColor(0xFF171920.toInt())
         }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val title = TextView(this).apply {
-            text = titleText; textSize = 21f; setTextColor(0xFFFFB74D.toInt()); typeface = Typeface.DEFAULT_BOLD
-        }
-        if (addAction != null) header.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(6) })
-        val tabletLandscape = resources.configuration.smallestScreenWidthDp >= 600 &&
-            resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(8) })
-        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        val statusLabel = TextView(this).apply {
-            text = when (connectionState) {
-                true -> "СВЯЗЬ: ЕСТЬ"
-                false -> "СВЯЗЬ: НЕТ"
-                null -> "СВЯЗЬ: ПРОВЕРКА"
+        fun statusLine() {
+            val status = TextView(this).apply {
+                text = "MEAN WELL DCL-02  ·  Modbus TCP  ·  " + when (connectionState) {
+                    true -> "онлайн"
+                    false -> "нет связи"
+                    null -> "ожидание связи"
+                }
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(0xFFF5A93C.toInt())
+                setPadding(dp(2), dp(4), 0, dp(8))
             }
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(when (connectionState) {
-                true -> 0xFF81C784.toInt()
-                false -> 0xFFE57373.toInt()
-                null -> 0xFFB0BEC5.toInt()
+            connectionStatusText = status
+            root.addView(status)
+        }
+        if (currentScreen == "home") statusLine()
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val destinations = listOf(
+            "Пульт" to "home", "Группы" to "groups", "Светильники" to "lamps",
+            "Сцены" to "scenes", "Реле" to "relays", "Настройки" to "service"
+        )
+        destinations.forEach { (caption, target) ->
+            val selected = when (target) {
+                "service" -> currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")
+                else -> currentScreen == target
+            }
+            val tab = Button(this).apply {
+                text = caption
+                isAllCaps = false
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) 0xFF181A20.toInt() else 0xFFD8DBE2.toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (selected) 0xFFF5A93C.toInt() else 0xFF242830.toInt())
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(1, if (selected) 0xFFF5A93C.toInt() else 0xFF3E4450.toInt())
+                }
+                minHeight = dp(48)
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                setOnClickListener {
+                    when (target) {
+                        "home" -> showHome()
+                        "groups" -> showGroupTable()
+                        "lamps" -> showLampTable()
+                        "scenes" -> showScenes()
+                        "relays" -> showRelays()
+                        "service" -> requestServiceAccess()
+                    }
+                }
+            }
+            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                leftMargin = dp(3); rightMargin = dp(3)
             })
-            setPadding(dp(12), 0, dp(4), 0)
         }
-        connectionStatusText = statusLabel
-        header.addView(statusLabel)
-        root.addView(header)
-        if (tabletLandscape) {
-            val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(0xFF171B20.toInt()) }
-            val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(14), dp(10), dp(10)); setBackgroundColor(0xFF171B20.toInt()) }
-            label(nav, "DALI CONTROL", 16f)
-            listOf(
-                Triple("ПУЛЬТ", currentScreen == "home") { showHome() },
-                Triple("ГРУППЫ", currentScreen == "groups") { showGroupTable() },
-                Triple("СВЕТИЛЬНИКИ", currentScreen == "lamps") { showLampTable() },
-                Triple("РЕЛЕ", currentScreen == "relays") { showRelays() },
-                Triple("СЦЕНЫ", currentScreen == "scenes") { showScenes() },
-                Triple("НАСТРОЙКИ", currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")) { requestServiceAccess() }
-            ).forEach { (caption, selected, action) ->
-                nav.addView(navigationButton(caption, selected, action), LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(7) })
-            }
-            outer.addView(nav, LinearLayout.LayoutParams(dp(178), -1))
-            outer.addView(root, LinearLayout.LayoutParams(0, -1, 1f))
-            setContentView(outer)
-        } else setContentView(root)
+        root.addView(tabs, LinearLayout.LayoutParams(-1, dp(52)))
+        if (addAction != null) {
+            val actionRow = LinearLayout(this).apply { gravity = Gravity.RIGHT; setPadding(0, dp(5), 0, dp(2)) }
+            actionRow.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(54), dp(44)))
+            root.addView(actionRow)
+        }
+        if (currentScreen != "home") statusLine()
+        setContentView(root)
         return root
     }
 
@@ -123,22 +143,32 @@ class MainActivity : Activity() {
 
     private fun card(parent: LinearLayout, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            minimumHeight = dp(148)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF2B323A.toInt()); cornerRadius = dp(14).toFloat(); setStroke(1, 0xFF45515C.toInt())
+                setColor(0xFF242830.toInt())
+                cornerRadius = dp(16).toFloat()
+                setStroke(1, 0xFF3E4450.toInt())
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        parent.addView(block, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10), 0, dp(10))
+            setPadding(0, dp(12), 0, dp(10))
         }
         val scroll = ScrollView(this).apply { addView(content) }
-        parent.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val tablet = resources.configuration.smallestScreenWidthDp >= 600
+        val listWidth = if (tablet) (availableWidth * 0.62f).toInt() else -1
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) dp(listWidth) else -1, 0, 1f))
+        if (tablet) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        parent.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
         return content
     }
 
