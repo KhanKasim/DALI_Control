@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(content) }
         val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         val tablet = resources.configuration.smallestScreenWidthDp >= 600
-        val listWidth = if (tablet) (availableWidth * 0.62f).toInt() else -1
+        val listWidth = if (tablet && currentScreen != "service") (availableWidth * 0.62f).toInt() else -1
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) listWidth else -1, 0, 1f))
         if (tablet) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -259,14 +259,14 @@ class MainActivity : Activity() {
                 setGroupBrightness(all, if (level == 0) -1 else level)
             }
         }
-        section(zone1, "СЦЕНЫ")
-        scenes.forEach { scene ->
+        val featuredScene = scenes.firstOrNull { it.name.equals("Проектор", true) } ?: scenes.firstOrNull()
+        featuredScene?.let { scene ->
             card(zone1) { block ->
                 label(block, scene.name, 17f)
                 val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                row.addView(stateButton("ВЫКЛ", activeSceneId != scene.id, 0xFFF5A93C.toInt()) { deactivateScene(scene) },
+                row.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) { deactivateScene(scene) },
                     LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-                row.addView(stateButton("ВКЛ", activeSceneId == scene.id, 0xFFF5A93C.toInt()) { activateScene(scene) },
+                row.addView(stateButton("ВКЛ", activeSceneId == scene.id) { activateScene(scene) },
                     LinearLayout.LayoutParams(-1, dp(42)))
                 block.addView(row)
             }
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
         groupColumns.addView(leftGroups, LinearLayout.LayoutParams(0, -1, 1f).apply { rightMargin = dp(8) })
         groupColumns.addView(rightGroups, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(8) })
         zone2.addView(groupColumns)
-        val visibleGroups = groups.filter { it.showOnHome }
+        val visibleGroups = groups.toList()
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
@@ -299,7 +299,7 @@ class MainActivity : Activity() {
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.58f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         section(relayColumn, "РЕЛЕ")
-        relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
+        relays.sortedBy { it.index }.forEach { relay ->
             card(relayColumn) { block ->
                 label(block, relay.name, 15f)
                 val state = relayStatuses[relay.index]
@@ -346,7 +346,7 @@ class MainActivity : Activity() {
     private fun addCompactDimmingControls(parent: LinearLayout, lamp: LampConfig, action: (Int) -> Unit) {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
-            controls.addView(stateButton(caption, lampLevels[lamp.key] == level, 0xFFF5A93C.toInt()) { action(level) },
+            controls.addView(stateButton(caption, lampLevels[lamp.key] == level, 0xFFF5A93C.toInt(), fontSize = 11f) { action(level) },
                 LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
         }
         parent.addView(controls)
@@ -442,11 +442,11 @@ class MainActivity : Activity() {
         parent.addView(controls)
     }
 
-    private fun stateButton(text: String, active: Boolean, activeColor: Int = 0xFFF5A93C.toInt(), inactiveColor: Int = 0xFF2F343D.toInt(), action: () -> Unit): Button =
+    private fun stateButton(text: String, active: Boolean, activeColor: Int = 0xFFF5A93C.toInt(), inactiveColor: Int = 0xFF2F343D.toInt(), fontSize: Float = 14f, action: () -> Unit): Button =
         Button(this).apply {
             this.text = text
             isAllCaps = false
-            textSize = 14f
+            textSize = fontSize
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (active) 0xFF181A20.toInt() else 0xFFD8DBE2.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -455,7 +455,7 @@ class MainActivity : Activity() {
                 setStroke(1, if (active) activeColor else 0xFF3E4450.toInt())
             }
             minHeight = dp(42)
-            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setPadding(dp(2), dp(4), dp(2), dp(4))
             setOnClickListener { action() }
         }
 
