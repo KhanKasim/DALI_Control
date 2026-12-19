@@ -1,0 +1,49 @@
+# DALI Control 1.0 — implementation plan
+
+Status: in development
+Base: feature/relays-scenes-tablet-ui (0.4.0)
+Release branch: release/1.0-redesign
+
+## Release constraints
+- Version 0.4.0 is frozen. Do not make further changes to its branch or release.
+- All 1.0 work stays on this branch until user acceptance.
+- Keep existing DCL-02 Modbus TCP protocol, lamp/group/scene/relay behavior, configuration import/export, password protection, and journal unless a change is required by the approved 2.0 interface specification and is agreed.
+- Target: 11-inch Android tablet in landscape orientation.
+
+## Navigation
+Six top-level sections:
+1. Пульт
+2. Группы
+3. Светильники
+4. Реле
+5. Сцены
+6. Настройки
+
+## Backlog review
+
+| ID | Original approved change | 1.0 disposition |
+|---|---|---|
+| CHANGE-001 | Remove the gear button from the home screen; keep Настройки in the main menu. | Implemented in 1.0 navigation: home gear removed; Настройки remains a top-level destination. |
+| CHANGE-002 | Landscape-only orientation. | Implemented: Activity is locked to landscape. |
+| CHANGE-003 | Back buttons in service sections return to the service menu without asking for the password again. | Superseded on tablet by persistent six-section navigation. Verify Android Back behavior on phone/testing form factors before closing. |
+| CHANGE-004 | Show selected individual luminaires on the home screen. | Superseded by a dedicated Светильники screen. The exact Pульт content follows the approved interface specification. |
+| CHANGE-005 | Move group and scene setup into the service menu. | Superseded: Группы and Сцены are independent top-level sections. |
+| CHANGE-006 | Home screen contains Lights/Groups/Scenes control and launch areas. | Superseded by the new six-section architecture and redesigned Пульт. |
+
+Superseded items are retained for history and are not deleted from the backlog.
+
+## Implementation stages
+1. Port the approved interface specification v2.0 and six screen layouts.
+2. Complete navigation and all six screens.
+3. Preserve existing control and configuration logic.
+4. Review layout on tablet-sized landscape displays.
+5. Build with GitHub Actions; verify APK archive integrity.
+6. User tests on the actual 11-inch tablet and DCL-02 hardware before release approval.
+
+## Current implementation notes
+- Version name 1.0; version code 15.
+- Android orientation locked to landscape.
+- GitHub Actions includes this release branch.
+- Six-section navigation is wired to the existing screen handlers.
+- Home screen title is ПУЛЬТ; duplicate gear button removed.
+- No claim of hardware or physical-tablet validation until user testing.
