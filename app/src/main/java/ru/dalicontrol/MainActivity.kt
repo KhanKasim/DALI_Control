@@ -119,7 +119,7 @@ class MainActivity : Activity() {
                         "lamps" -> showLampTable()
                         "scenes" -> showScenes()
                         "relays" -> showRelays()
-                        "service" -> requestServiceAccess()
+                        "service" -> if (currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")) showServiceMenu() else requestServiceAccess()
                     }
                 }
                 setOnLongClickListener {
