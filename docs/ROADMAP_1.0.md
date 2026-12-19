@@ -25,7 +25,7 @@ Six top-level sections:
 |---|---|---|
 | CHANGE-001 | Remove the gear button from the home screen; keep Настройки in the main menu. | Implemented in 1.0 navigation: home gear removed; Настройки remains a top-level destination. |
 | CHANGE-002 | Landscape-only orientation. | Implemented: Activity is locked to landscape. |
-| CHANGE-003 | Back buttons in service sections return to the service menu without asking for the password again. | Superseded on tablet by persistent six-section navigation. Verify Android Back behavior on phone/testing form factors before closing. |
+| CHANGE-003 | Back buttons in service sections return to the service menu without asking for the password again. | Preserved: Android Back from Connection, Configuration, Journal, and Diagnostics returns to Настройки without repeating password authentication; the tablet also has persistent navigation. |
 | CHANGE-004 | Show selected individual luminaires on the home screen. | Superseded by a dedicated Светильники screen. The exact Pульт content follows the approved interface specification. |
 | CHANGE-005 | Move group and scene setup into the service menu. | Superseded: Группы and Сцены are independent top-level sections. |
 | CHANGE-006 | Home screen contains Lights/Groups/Scenes control and launch areas. | Superseded by the new six-section architecture and redesigned Пульт. |
