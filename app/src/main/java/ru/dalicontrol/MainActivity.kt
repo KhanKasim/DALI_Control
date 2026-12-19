@@ -48,7 +48,7 @@ class MainActivity : Activity() {
         log = TextView(this).apply {
             text = "Журнал DALI Control готов."
             textSize = 13f
-            setTextColor(0xFFE0E0E0.toInt())
+            setTextColor(0xFFD8DBE2.toInt())
         }
         showHome()
         refreshRelayStatuses()
@@ -205,9 +205,9 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(0xFFE7EAED.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF343D46.toInt())
+                setColor(0xFF2F343D.toInt())
                 cornerRadius = dp(9).toFloat()
-                setStroke(1, 0xFF66727E.toInt())
+                setStroke(1, 0xFF3E4450.toInt())
             }
             setPadding(dp(12), dp(8), dp(12), dp(8))
             minHeight = dp(44)
@@ -430,11 +430,12 @@ class MainActivity : Activity() {
         addDimmingControls(parent) { percent -> activeSceneId = null; setLampBrightness(lamp, percent) }
     }
 
-    private fun addDimmingControls(parent: LinearLayout, action: (Int) -> Unit) {
+    private fun addDimmingControls(parent: LinearLayout, selectedLevel: Int? = null, action: (Int) -> Unit) {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listOf("ВЫКЛ" to -1, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, value) ->
-            controls.addView(actionButton(caption) { action(value) },
-                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 2; rightMargin = 2 })
+            val selected = if (value == -1) selectedLevel == 0 else selectedLevel == value
+            controls.addView(stateButton(caption, selected) { action(value) },
+                LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
         }
         parent.addView(controls)
     }
@@ -1108,7 +1109,7 @@ class MainActivity : Activity() {
         currentScreen = "diagnostics"
         val page = baseScreen("ДИАГНОСТИКА", true)
         val content = addScroll(page)
-        label(content, "DALI Control • версия 0.4.0")
+        label(content, "DALI Control • версия 1.0")
         label(content, "Контроллер: Mean Well DCL-02")
         label(content, "Протокол: Modbus TCP")
         label(content, "FC16: управление ON/OFF, регистры 41001–41004")
