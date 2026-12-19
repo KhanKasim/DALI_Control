@@ -753,7 +753,8 @@ class MainActivity : Activity() {
             card(content, true) { block ->
                 label(block, scene.name, 20f)
                 val names = scene.groupLevels.keys.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
-                label(block, "Группы: ${names.joinToString(", ").ifBlank { "—" }}", 14f)
+                val namesText = names.joinToString(", ").ifBlank { "—" }
+                label(block, "Группы: $namesText", 14f)
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 controls.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) {
                     deactivateScene(scene)
