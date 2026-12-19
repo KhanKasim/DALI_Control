@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -54,6 +57,18 @@ class MainActivity : Activity() {
         refreshRelayStatuses()
     }
 
+    private fun connectionStatusSpannable(): CharSequence {
+        val prefix = "MEAN WELL DCL-02  ·  Modbus TCP  ·  "
+        val state = when (connectionState) {
+            true -> "● онлайн"
+            false -> "● нет связи"
+            null -> "● ожидание связи"
+        }
+        val text = SpannableString(prefix + state)
+        text.setSpan(ForegroundColorSpan(0xFF949AA3.toInt()), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(ForegroundColorSpan(0xFFF5A93C.toInt()), prefix.length, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return text
+    }
     private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -62,14 +77,9 @@ class MainActivity : Activity() {
         }
         fun statusLine() {
             val status = TextView(this).apply {
-                text = "MEAN WELL DCL-02  ·  Modbus TCP  ·  " + when (connectionState) {
-                    true -> "онлайн"
-                    false -> "нет связи"
-                    null -> "ожидание связи"
-                }
+                text = connectionStatusSpannable()
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(0xFFF5A93C.toInt())
                 setPadding(dp(2), dp(4), 0, dp(8))
             }
             connectionStatusText = status
@@ -1392,8 +1402,7 @@ class MainActivity : Activity() {
                     result.contains("WRITE ERROR", ignoreCase = true)
                 connectionState = !communicationError
                 connectionStatusText?.apply {
-                    text = "MEAN WELL DCL-02  ·  Modbus TCP  ·  " + if (connectionState == true) "онлайн" else "нет связи"
-                    setTextColor(0xFFF5A93C.toInt())
+                    text = connectionStatusSpannable()
                 }
                 onComplete?.invoke()
                 append(result)
