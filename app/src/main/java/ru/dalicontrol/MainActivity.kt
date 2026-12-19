@@ -113,7 +113,7 @@ class MainActivity : Activity() {
                     }
                 }
                 setOnLongClickListener {
-                    if (target == "service") { showSettingsToolsDialog(); true } else false
+                    if (target == "service" && currentScreen == "service") { showSettingsToolsDialog(); true } else false
                 }
             }
             tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
@@ -520,6 +520,18 @@ class MainActivity : Activity() {
         currentScreen = "service"
         val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
+        card(content) { block ->
+            section(block, "Подключение")
+            settingRow(block, "IP-адрес", store.host())
+            settingRow(block, "Порт", store.port().toString())
+            settingRow(block, "Адрес устройства", "255")
+        }
+        card(content) { block ->
+            section(block, "Контроллер")
+            settingRow(block, "Модель", "Mean Well DCL-02")
+            settingRow(block, "Версия прошивки", "—")
+            settingRow(block, "Период опроса", "По запросу")
+        }
         var restoreEnabled = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
         card(content) { block ->
             section(block, "Система")
@@ -550,9 +562,7 @@ class MainActivity : Activity() {
             getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
             toast("Настройки сохранены.")
         }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
-
     }
-
     private fun showSettingsToolsDialog() {
         AlertDialog.Builder(this).setTitle("Дополнительные функции")
             .setItems(arrayOf("Конфигурация", "Журнал", "Диагностика", "Сменить пароль")) { _, which ->
