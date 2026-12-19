@@ -56,17 +56,17 @@ class MainActivity : Activity() {
     private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 12)
+            setPadding(dp(18), dp(18), dp(18), dp(12))
             setBackgroundColor(0xFF20252B.toInt())
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
             text = titleText; textSize = 21f; setTextColor(0xFFFFB74D.toInt()); typeface = Typeface.DEFAULT_BOLD
         }
-        if (addAction != null) header.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 6 })
+        if (addAction != null) header.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = 6 })
         val tabletLandscape = resources.configuration.smallestScreenWidthDp >= 600 &&
             resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(48, 48).apply { rightMargin = 8 })
+        if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = 8 })
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         connectionStatusText = TextView(this).apply {
             text = when (connectionState) {
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         root.addView(header)
         if (tabletLandscape) {
             val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(0xFF171B20.toInt()) }
-            val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(10, 14, 10, 10); setBackgroundColor(0xFF171B20.toInt()) }
+            val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(14), dp(10), dp(10)); setBackgroundColor(0xFF171B20.toInt()) }
             label(nav, "DALI CONTROL", 16f)
             listOf(
                 Triple("ПУЛЬТ", currentScreen == "home") { showHome() },
@@ -97,9 +97,9 @@ class MainActivity : Activity() {
                 Triple("СЦЕНЫ", currentScreen == "scenes") { showScenes() },
                 Triple("НАСТРОЙКИ", currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")) { requestServiceAccess() }
             ).forEach { (caption, selected, action) ->
-                nav.addView(navigationButton(caption, selected, action), LinearLayout.LayoutParams(-1, 54).apply { topMargin = 7 })
+                nav.addView(navigationButton(caption, selected, action), LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(7) })
             }
-            outer.addView(nav, LinearLayout.LayoutParams(178, -1))
+            outer.addView(nav, LinearLayout.LayoutParams(dp(178), -1))
             outer.addView(root, LinearLayout.LayoutParams(0, -1, 1f))
             setContentView(outer)
         } else setContentView(root)
@@ -122,9 +122,9 @@ class MainActivity : Activity() {
 
     private fun card(parent: LinearLayout, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(12, 10, 12, 10)
+            orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF2B323A.toInt()); cornerRadius = 14f; setStroke(1, 0xFF45515C.toInt())
+                setColor(0xFF2B323A.toInt()); cornerRadius = dp(14).toFloat(); setStroke(1, 0xFF45515C.toInt())
             }
         }
         content(block)
@@ -134,7 +134,7 @@ class MainActivity : Activity() {
     private fun addScroll(parent: LinearLayout): LinearLayout {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 10, 0, 10)
+            setPadding(0, dp(10), 0, dp(10))
         }
         val scroll = ScrollView(this).apply { addView(content) }
         parent.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
             textSize = 16f
             setTextColor(0xFFFFB74D.toInt())
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 14, 0, 7)
+            setPadding(0, dp(14), 0, dp(7))
         })
     }
 
@@ -156,9 +156,11 @@ class MainActivity : Activity() {
             this.text = text
             textSize = size
             setTextColor(0xFFE0E0E0.toInt())
-            setPadding(0, 4, 0, 4)
+            setPadding(0, dp(4), 0, dp(4))
         })
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun actionButton(text: String, action: () -> Unit): Button =
         Button(this).apply {
@@ -168,11 +170,11 @@ class MainActivity : Activity() {
             setTextColor(0xFFE7EAED.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF343D46.toInt())
-                cornerRadius = 9f
+                cornerRadius = dp(9).toFloat()
                 setStroke(1, 0xFF66727E.toInt())
             }
-            setPadding(12, 8, 12, 8)
-            minHeight = 44
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            minHeight = dp(44)
             setOnClickListener { action() }
         }
 
@@ -186,11 +188,11 @@ class MainActivity : Activity() {
             setTextColor(if (selected) 0xFF20252B.toInt() else 0xFFE0E0E0.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(if (selected) 0xFFFFB74D.toInt() else 0xFF242B32.toInt())
-                cornerRadius = 10f
+                cornerRadius = dp(10).toFloat()
                 setStroke(1, if (selected) 0xFFFFB74D.toInt() else 0xFF45515C.toInt())
             }
-            setPadding(14, 8, 10, 8)
-            minHeight = 48
+            setPadding(dp(14), dp(8), dp(10), dp(8))
+            minHeight = dp(48)
             setOnClickListener { action() }
         }
 
@@ -246,7 +248,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 14, 0, 7)
+            setPadding(0, dp(14), 0, dp(7))
         }
         header.addView(TextView(this).apply {
             text = "ГРУППА"
