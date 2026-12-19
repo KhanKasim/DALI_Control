@@ -145,20 +145,6 @@ class MainActivity : Activity() {
         return root
     }
 
-    private fun showNavigationMenu() {
-        val entries = arrayOf("Пульт", "Группы", "Светильники", "Реле", "Сцены", "Настройки")
-        AlertDialog.Builder(this).setTitle("DALI Control").setItems(entries) { _, which ->
-            when (which) {
-                0 -> showHome()
-                1 -> showGroupTable()
-                2 -> showLampTable()
-                3 -> showRelays()
-                4 -> showScenes()
-                5 -> requestServiceAccess()
-            }
-        }.show()
-    }
-
     private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -228,24 +214,6 @@ class MainActivity : Activity() {
             }
             setPadding(dp(12), dp(8), dp(12), dp(8))
             minHeight = dp(44)
-            setOnClickListener { action() }
-        }
-
-    private fun navigationButton(text: String, selected: Boolean, action: () -> Unit): Button =
-        Button(this).apply {
-            this.text = text
-            isAllCaps = false
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL
-            setTextColor(if (selected) 0xFF20252B.toInt() else 0xFFE0E0E0.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (selected) 0xFFFFB74D.toInt() else 0xFF242B32.toInt())
-                cornerRadius = dp(10).toFloat()
-                setStroke(1, if (selected) 0xFFFFB74D.toInt() else 0xFF45515C.toInt())
-            }
-            setPadding(dp(14), dp(8), dp(10), dp(8))
-            minHeight = dp(48)
             setOnClickListener { action() }
         }
 
@@ -365,86 +333,6 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
         }
         parent.addView(controls)
-    }
-
-    private fun addRelayControlRow(parent: LinearLayout, relay: RelayConfig) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val state = relayStatuses[relay.index]
-        row.addView(TextView(this).apply {
-            text = "${relay.name}  ·  K${relay.index}"; textSize = 16f
-            setTextColor(0xFFFFFFFF.toInt()); typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(TextView(this).apply {
-            text = when (state) { true -> "ВКЛ"; false -> "ВЫКЛ"; null -> "—" }
-            textSize = 13f; setTextColor(if (state == true) 0xFF81C784.toInt() else 0xFFB0BEC5.toInt())
-            setPadding(8, 0, 8, 0)
-        })
-        row.addView(actionButton(if (state == true) "ВЫКЛ" else "ВКЛ") { setRelay(relay.index, state != true) })
-        parent.addView(row)
-    }
-
-    private fun addGroupHeader(parent: LinearLayout, name: String, groupId: String, members: List<LampConfig>) {
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(14), 0, dp(7))
-        }
-        header.addView(TextView(this).apply {
-            text = "ГРУППА"
-            textSize = 16f
-            setTextColor(0xFFF5A93C.toInt())
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        if (groupId in activeGroupOperations) {
-            header.addView(ProgressBar(this).apply {
-                isIndeterminate = true
-            }, LinearLayout.LayoutParams(22, 22).apply {
-                leftMargin = 8
-                rightMargin = 8
-            })
-        } else {
-            header.addView(TextView(this).apply {
-                text = "●"
-                textSize = 15f
-                setTextColor(groupStatusColor(members))
-            }, LinearLayout.LayoutParams(-2, -2).apply {
-                leftMargin = 8
-                rightMargin = 8
-            })
-        }
-        header.addView(TextView(this).apply {
-            text = name
-            textSize = 16f
-            setTextColor(0xFFFFB74D.toInt())
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        parent.addView(header)
-    }
-
-    private fun groupStatusColor(members: List<LampConfig>): Int {
-        val neutral = 0xFF455A64.toInt()
-        if (members.isEmpty() || members.any { statuses[it.key] == null }) return neutral
-        return when {
-            members.all { statuses[it.key] == true } -> 0xFF2E7D32.toInt()
-            members.all { statuses[it.key] == false } -> 0xFFC62828.toInt()
-            else -> 0xFFFF9800.toInt()
-        }
-    }
-
-    private fun addHomeLampRow(parent: LinearLayout, lamp: LampConfig) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 3, 0, 3)
-        }
-        row.addView(TextView(this).apply {
-            text = lamp.label
-            textSize = 16f
-            setTextColor(0xFFFFFFFF.toInt())
-            typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        parent.addView(row)
-        addDimmingControls(parent) { percent -> activeSceneId = null; setLampBrightness(lamp, percent) }
     }
 
     private fun addDimmingControls(parent: LinearLayout, selectedLevel: Int? = null, action: (Int) -> Unit) {
