@@ -63,12 +63,12 @@ class MainActivity : Activity() {
         val title = TextView(this).apply {
             text = titleText; textSize = 21f; setTextColor(0xFFFFB74D.toInt()); typeface = Typeface.DEFAULT_BOLD
         }
-        if (addAction != null) header.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = 6 })
+        if (addAction != null) header.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(6) })
         val tabletLandscape = resources.configuration.smallestScreenWidthDp >= 600 &&
             resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = 8 })
+        if (!tabletLandscape) header.addView(actionButton("☰") { showNavigationMenu() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(8) })
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        connectionStatusText = TextView(this).apply {
+        val statusLabel = TextView(this).apply {
             text = when (connectionState) {
                 true -> "СВЯЗЬ: ЕСТЬ"
                 false -> "СВЯЗЬ: НЕТ"
@@ -81,9 +81,10 @@ class MainActivity : Activity() {
                 false -> 0xFFE57373.toInt()
                 null -> 0xFFB0BEC5.toInt()
             })
-            setPadding(12, 0, 4, 0)
+            setPadding(dp(12), 0, dp(4), 0)
         }
-        header.addView(connectionStatusText)
+        connectionStatusText = statusLabel
+        header.addView(statusLabel)
         root.addView(header)
         if (tabletLandscape) {
             val outer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(0xFF171B20.toInt()) }
