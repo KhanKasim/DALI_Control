@@ -142,11 +142,11 @@ class MainActivity : Activity() {
         }.show()
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 148, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(14))
-            minimumHeight = dp(148)
+            minimumHeight = dp(minHeightDp)
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(0xFF242830.toInt())
                 cornerRadius = dp(16).toFloat()
@@ -154,7 +154,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(168) else -2).apply { bottomMargin = dp(12) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(148) else -2).apply { bottomMargin = dp(12) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(content) }
         val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         val tablet = resources.configuration.smallestScreenWidthDp >= 600
-        val listWidth = if (tablet && currentScreen != "service") (availableWidth * 0.62f).toInt() else -1
+        val listWidth = if (tablet && currentScreen != "service") (availableWidth * 0.30f).toInt() else -1
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) listWidth else -1, 0, 1f))
         if (tablet) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -244,13 +244,13 @@ class MainActivity : Activity() {
         val zone1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, dp(12), 0) }
         val zone2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0) }
         val zone3 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
-        workspace.addView(zone1, LinearLayout.LayoutParams(0, -1, 0.22f))
+        workspace.addView(zone1, LinearLayout.LayoutParams(0, -1, 0.19f))
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
-        workspace.addView(zone2, LinearLayout.LayoutParams(0, -1, 0.49f))
+        workspace.addView(zone2, LinearLayout.LayoutParams(0, -1, 0.40f))
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
-        workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 0.29f))
+        workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 0.40f))
 
-        card(zone1) { block ->
+        card(zone1, minHeightDp = 220) { block ->
             label(block, "ВСЕ", 20f)
             val allLevel = lamps.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
             addVerticalDimmingControls(block, allLevel) { level ->
@@ -261,7 +261,7 @@ class MainActivity : Activity() {
         }
         val featuredScene = scenes.firstOrNull { it.name.equals("Проектор", true) } ?: scenes.firstOrNull()
         featuredScene?.let { scene ->
-            card(zone1) { block ->
+            card(zone1, minHeightDp = 220) { block ->
                 label(block, scene.name, 17f)
                 val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 row.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) { deactivateScene(scene) },
@@ -282,7 +282,7 @@ class MainActivity : Activity() {
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
-            card(target) { block ->
+            card(target, minHeightDp = 220) { block ->
                 label(block, group.name, 18f)
                 val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
                 addVerticalDimmingControls(block, selectedLevel) { level ->
@@ -298,10 +298,9 @@ class MainActivity : Activity() {
         rightColumns.addView(relayColumn, LinearLayout.LayoutParams(0, -1, 0.42f).apply { rightMargin = dp(7) })
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.58f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
-        section(relayColumn, "РЕЛЕ")
         relays.sortedBy { it.index }.forEach { relay ->
-            card(relayColumn) { block ->
-                label(block, relay.name, 15f)
+            card(relayColumn, minHeightDp = 100) { block ->
+                label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(stateButton("ВЫКЛ", state == false, 0xFFF5A93C.toInt()) { setRelay(relay.index, false) },
@@ -311,10 +310,9 @@ class MainActivity : Activity() {
                 block.addView(row)
             }
         }
-        section(lampColumn, "СВЕТИЛЬНИКИ")
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            card(lampColumn) { block ->
-                label(block, lamp.label, 15f)
+            card(lampColumn, minHeightDp = 100) { block ->
+                label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
                     lampLevels[lamp.key] = level
                     setLampBrightness(lamp, if (level == 0) -1 else level)
@@ -523,43 +521,62 @@ class MainActivity : Activity() {
         currentScreen = "service"
         val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
-        var restoreSwitch: Switch? = null
-        card(content, true) { block ->
-            section(block, "Подключение")
-            settingRow(block, "IP-адрес", store.host())
-            settingRow(block, "Порт", store.port().toString())
-            settingRow(block, "Адрес устройства", "255")
-        }
-        card(content, true) { block ->
-            section(block, "Контроллер")
-            settingRow(block, "Модель", "Mean Well DCL-02")
-            settingRow(block, "Версия прошивки", "—")
-            settingRow(block, "Период опроса", "По запросу")
-        }
-        card(content, true) { block ->
+        var restoreEnabled = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
+        card(content) { block ->
             section(block, "Система")
-            val restore = Switch(this).apply {
+            val toggleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            lateinit var offButton: Button
+            lateinit var onButton: Button
+            offButton = stateButton("ВЫКЛ", !restoreEnabled) {
+                restoreEnabled = false
+                styleStateButton(offButton, true)
+                styleStateButton(onButton, false)
+            }
+            onButton = stateButton("ВКЛ", restoreEnabled) {
+                restoreEnabled = true
+                styleStateButton(offButton, false)
+                styleStateButton(onButton, true)
+            }
+            toggleRow.addView(TextView(this).apply {
                 text = "Восстановление состояний при старте"
                 textSize = 15f
                 setTextColor(0xFFD8DBE2.toInt())
-                isChecked = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
-                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFF5A93C.toInt())
-                trackTintList = android.content.res.ColorStateList.valueOf(0xFF565C66.toInt())
-            }
-            restoreSwitch = restore
-            block.addView(restore)
+            }, LinearLayout.LayoutParams(0, dp(46), 1f))
+            toggleRow.addView(offButton, LinearLayout.LayoutParams(dp(110), dp(44)).apply { rightMargin = dp(6) })
+            toggleRow.addView(onButton, LinearLayout.LayoutParams(dp(110), dp(44)))
+            block.addView(toggleRow)
         }
+        val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
         content.addView(actionButton("СОХРАНИТЬ") {
-            getSharedPreferences("dali_settings", MODE_PRIVATE).edit()
-                .putBoolean("restore_states", restoreSwitch?.isChecked ?: false).apply()
+            getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
             toast("Настройки сохранены.")
-        }, LinearLayout.LayoutParams(dp(190), dp(48)).apply { topMargin = dp(10) })
+        }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tools.addView(actionButton("КОНФИГУРАЦИЯ") { showConfiguration() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(actionButton("ЖУРНАЛ") { showJournal() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         tools.addView(actionButton("ДИАГНОСТИКА") { showDiagnostics() }, LinearLayout.LayoutParams(0, dp(42), 1f))
         content.addView(tools)
         content.addView(actionButton("СМЕНИТЬ ПАРОЛЬ") { showPasswordChange() }, LinearLayout.LayoutParams(dp(220), dp(42)))
+    }
+
+    private fun contextLabel(parent: LinearLayout, text: String, size: Float = 14f) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(0xFF949AA3.toInt())
+            setPadding(0, dp(4), 0, dp(4))
+        })
+    }
+
+    private fun relayDisplayName(relay: RelayConfig): String = if (relay.name == "K${relay.index}") "Реле ${relay.index}" else relay.name
+
+    private fun styleStateButton(button: Button, active: Boolean) {
+        button.setTextColor(if (active) 0xFF181A20.toInt() else 0xFFD8DBE2.toInt())
+        button.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(if (active) 0xFFF5A93C.toInt() else 0xFF2F343D.toInt())
+            cornerRadius = dp(12).toFloat()
+            setStroke(1, if (active) 0xFFF5A93C.toInt() else 0xFF3E4450.toInt())
+        }
     }
 
     private fun settingRow(parent: LinearLayout, name: String, value: String) {
@@ -636,9 +653,9 @@ class MainActivity : Activity() {
         val content = addScroll(page)
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
             card(content, true) { block ->
-                label(block, lamp.label, 20f)
+                label(block, "Светильник ${lamp.label}", 20f)
                 val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
-                label(block, "Входит в группы: $memberships", 14f)
+                contextLabel(block, "Входит в группы: $memberships", 14f)
                 addDimmingControls(block, lampLevels[lamp.key]) { level ->
                     lampLevels[lamp.key] = level
                     setLampBrightness(lamp, if (level == 0) -1 else level)
@@ -723,7 +740,7 @@ class MainActivity : Activity() {
             card(content, true) { block ->
                 label(block, group.name, 20f)
                 val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
-                label(block, "Состав: $members", 14f)
+                contextLabel(block, "Состав: $members", 14f)
                 val level = group.lampKeys.mapNotNull { lampLevels[it] }.distinct().singleOrNull()
                 addDimmingControls(block, level) { percent ->
                     lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = percent }
@@ -754,7 +771,7 @@ class MainActivity : Activity() {
                 label(block, scene.name, 20f)
                 val names = scene.groupLevels.keys.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
                 val namesText = names.joinToString(", ").ifBlank { "—" }
-                label(block, "Группы: $namesText", 14f)
+                contextLabel(block, "Группы: $namesText", 14f)
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 controls.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) {
                     deactivateScene(scene)
@@ -922,7 +939,7 @@ class MainActivity : Activity() {
         relays.sortedBy { it.index }.forEach { relay ->
             card(content, true) { block ->
                 label(block, relay.name, 20f)
-                label(block, "Нагрузка: —", 14f)
+                contextLabel(block, "Нагрузка: —", 14f)
                 val state = relayStatuses[relay.index]
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 controls.addView(stateButton("ВЫКЛ", state == false) {
