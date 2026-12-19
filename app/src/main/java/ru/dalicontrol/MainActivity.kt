@@ -116,7 +116,15 @@ class MainActivity : Activity() {
                     if (target == "service" && currentScreen == "service") { showSettingsToolsDialog(); true } else false
                 }
             }
-            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            val tabWeight = when (target) {
+                "home" -> 0.9f
+                "groups" -> 1.0f
+                "lamps" -> 1.4f
+                "scenes" -> 1.0f
+                "relays" -> 0.85f
+                else -> 1.2f
+            }
+            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), tabWeight).apply {
                 leftMargin = dp(3); rightMargin = dp(3)
             })
         }
