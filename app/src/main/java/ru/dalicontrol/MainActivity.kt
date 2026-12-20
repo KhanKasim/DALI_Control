@@ -216,12 +216,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val destinations = listOf(
-            "Пульт" to "home", "Группы" to "groups", "Светильники" to "lamps",
-            "Сцены" to "scenes", "Настройки" to "service"
+            "Пульт" to "home", "Настройки" to "service"
         )
         destinations.forEach { (caption, target) ->
             val selected = when (target) {
-                "service" -> currentScreen in setOf("service", "connection", "configuration", "relays", "journal", "diagnostics")
+                "service" -> currentScreen in setOf("service", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics")
                 else -> currentScreen == target
             }
             val tab = Button(this).apply {
@@ -240,20 +239,11 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (target) {
                         "home" -> showHome()
-                        "groups" -> showGroupTable()
-                        "lamps" -> showLampTable()
-                        "scenes" -> showScenes()
                         "service" -> showServiceMenu()
                     }
                 }
             }
-            val tabWeight = when (target) {
-                "home" -> 0.9f
-                "groups" -> 1.0f
-                "lamps" -> 1.4f
-                "scenes" -> 1.0f
-                else -> 1.2f
-            }
+            val tabWeight = if (target == "home") 0.9f else 1.2f
             tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), tabWeight).apply {
                 leftMargin = dp(3); rightMargin = dp(3)
             })
@@ -356,6 +346,14 @@ class MainActivity : Activity() {
                 val all = GroupConfig("system:all", "ВСЕ", true, lamps.map { it.key }.toSet())
                 lamps.forEach { lamp -> lampLevels[lamp.key] = level }
                 setGroupBrightness(all, if (level == 0) -1 else level)
+            }
+        }
+        scenes.filter { it.showOnHome }.forEach { scene ->
+            card(zone1, minHeightDp = 58, verticalPaddingDp = 6) { block ->
+                block.addView(
+                    stateButton(scene.name, activeSceneId == scene.id, fontSize = 13f) { activateScene(scene) },
+                    LinearLayout.LayoutParams(-1, dp(42))
+                )
             }
         }
         val groupColumns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
@@ -566,6 +564,7 @@ class MainActivity : Activity() {
                 "Светильники" to { showLampTable() },
                 "Реле" to { showRelays() },
                 "Группы" to { showGroupTable() },
+                "Сцены" to { showScenes() },
                 "Журнал" to { showJournal() },
                 "Диагностика" to { showDiagnostics() },
                 "Сменить пароль" to { showPasswordChange() }
@@ -904,6 +903,12 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 8, 22, 0) }
         val nameInput = EditText(this).apply { setSingleLine(true); setText(scene.name); hint = "Название сцены" }
         panel.addView(nameInput)
+        val showOnHomeCheck = CheckBox(this).apply {
+            text = "Показывать на пульте"
+            isChecked = scene.showOnHome
+            setTextColor(0xFFD8DBE2.toInt())
+        }
+        panel.addView(showOnHomeCheck)
         val levelValues = listOf<Int?>(null, 0, 25, 50, 75, 100)
         val levelLabels = listOf("НЕ ИСПОЛЬЗОВАТЬ", "ВЫКЛ", "25%", "50%", "75%", "ВКЛ")
         val selectors = mutableMapOf<String, Spinner>()
@@ -957,7 +962,12 @@ class MainActivity : Activity() {
                         if (value == null) null else relayIndex to value
                     }.toMap()
                     val index = scenes.indexOfFirst { it.id == scene.id }
-                    if (index >= 0) scenes[index] = scene.copy(name = name, groupLevels = levels, relayStates = relayStates)
+                    if (index >= 0) scenes[index] = scene.copy(
+                        name = name,
+                        groupLevels = levels,
+                        relayStates = relayStates,
+                        showOnHome = showOnHomeCheck.isChecked
+                    )
                     persist()
                     showScenes()
                 }
@@ -1692,7 +1702,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         when (currentScreen) {
-            "connection", "configuration", "relays", "journal", "diagnostics" -> showServiceMenu()
+            "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics" -> showServiceMenu()
             "service" -> showHome()
             "home" -> super.onBackPressed()
             else -> showHome()
