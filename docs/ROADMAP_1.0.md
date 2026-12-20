@@ -37,6 +37,7 @@ Superseded items are retained for history and are not deleted from the backlog.
 | ID | Task | Agreed implementation scope | Status |
 |---|---|---|---|
 | TECH-001 | Use one TCP session for manual individual-lamp commands. | In manual individual-lamp control, send the write command and read/verify the resulting lamp status sequentially over one TCP connection, following the successful single-session approach used for relay K1. Preserve the existing Modbus request format, register addresses, status decoding, and scene activation logic. | Approved; queued for a future build. Do not start a build until separately requested. |
+| UI-001 | Correct the Journal screen layout. | Keep the controller/Wi-Fi/clock status row in its normal fixed position above tab navigation; do not move or duplicate it inside the Journal page. Give the journal text area all available vertical space between the action buttons and the bottom boundary, with an explicit full-width layout and independent scrolling. Preserve text selection and copy functionality. Review the result on the 11-inch landscape tablet. | Approved; queued for a future version. Do not implement or build until separately requested. |
 
 ## Implementation stages
 1. Port the approved interface specification v2.0 and six screen layouts.
