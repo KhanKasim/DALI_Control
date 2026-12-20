@@ -158,9 +158,12 @@ class MainActivity : Activity() {
     }
 
     private fun saveRestoreSnapshot() {
-        val lampJson = org.json.JSONObject()
+        val prefs = getSharedPreferences("dali_restore", MODE_PRIVATE)
+        val lampJson = try { org.json.JSONObject(prefs.getString("lamp_levels", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val relayJson = try { org.json.JSONObject(prefs.getString("relay_states", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
         lampLevels.forEach { (key, level) -> lampJson.put(key, level) }
-        val relayJson = org.json.JSONObject()
         relayStatuses.forEach { (index, on) -> relayJson.put(index.toString(), on) }
         getSharedPreferences("dali_restore", MODE_PRIVATE).edit()
             .putString("lamp_levels", lampJson.toString())
