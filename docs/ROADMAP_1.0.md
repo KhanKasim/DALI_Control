@@ -12,14 +12,16 @@ Release branch: release/1.0-redesign
 
 ## Navigation
 Approved target top-level navigation:
-1. Пульт
+1. Свет
 2. Медиацентр
 3. Проектор
 4. Настройки
 
 Реле is managed from the Настройки service menu, not as a top-level tab.
 
-Группы, Светильники, and Сцены are managed from the Настройки service menu and are not top-level tabs. Scenes selected for the Пульт are displayed as tiles directly below the ВСЕ tile.
+Группы, Светильники, and Сцены are managed from the Настройки service menu and are not top-level tabs. Scenes selected for the Свет screen are displayed as tiles directly below the ВСЕ tile.
+
+Under Настройки, network connection settings are grouped in a separate Сеть submenu: Свет (DCL-02 connection), Медиацентр, and Проектор.
 
 ## Backlog review
 
@@ -45,6 +47,7 @@ Superseded items are retained for history and are not deleted from the backlog.
 | CFG-001 | Persist media-center and projector settings in the app configurator. | Add dedicated media-center and projector settings to the shared DALI Control configuration model/store. Include both sections in configuration save/load and in the existing configuration export/import flow, so settings survive app restarts and can be transferred with the rest of the configuration. Define the actual device parameters and connection/control behavior with the user before implementation. | Recorded in backlog on 2026-12-20; implementation deferred until the settings fields and device behavior are agreed. |
 | CTRL-001 | Make the ВСЕ tile control relays as well as luminaires. | The ВСЕ tile controls all luminaires and the relays together. Relay behavior follows the brightness level selected on ВСЕ: below 50%, relays are switched OFF; at 50% and above, relays are switched ON. Keep this rule specific to the ВСЕ tile; do not alter scene relay assignments or other relay controls. | Recorded for future implementation on 2026-12-20; not implemented. |
 | UI-004 | Add a password-protected Service submenu under Настройки. | Create a separate «Сервисное меню» entry in Настройки. Move «Сменить пароль», «Диагностика», «Журнал», and «Конфигурация» into that submenu. Require the existing service password to enter it; if no password exists, use the existing password-setup flow. Keep other settings/service destinations outside this protected submenu. Back navigation from its child screens returns to the protected submenu; Back from the submenu returns to Настройки. | Implemented in source on 2026-12-20 in `release/1.0-redesign`; build and tablet verification pending. |
+| UI-005 | Rename the home tab and group device connection settings under Сеть. | Rename the top-level «Пульт» tab and home-screen title to «Свет». In Настройки, rename «Подключение» to «Свет» and move it together with «Медиацентр» and «Проектор» device settings into a new «Сеть» submenu. Preserve existing settings screens and ensure Back navigation from each device settings screen returns to Сеть, and Back from Сеть returns to Настройки. | Implemented in source on 2026-12-20 in `release/1.0-redesign`; build and tablet verification pending. |
 
 ## Implementation stages
 1. Port the approved interface specification v2.0 and revised navigation.
@@ -58,7 +61,7 @@ Superseded items are retained for history and are not deleted from the backlog.
 - Current source version: 1.0.14; version code 29. The 1.0.14 build has intentionally not been started pending separate authorization.
 - Android orientation locked to landscape.
 - GitHub Actions includes this release branch; 1.0.13 build run 50618578957 succeeded and uploaded DALI-Control-debug.
-- Top-level navigation contains Пульт, Медиацентр, Проектор, Настройки. Группы, Светильники, Сцены, and Реле are managed from the Настройки service menu. Media-center and projector screens/settings are placeholders; detailed content and connection behavior remain deferred.
+- Top-level navigation contains Свет, Медиацентр, Проектор, Настройки. Группы, Светильники, Сцены, and Реле are managed from Настройки. The new Сеть submenu contains Свет (DCL-02 connection), Медиацентр, and Проектор settings. Media-center and projector screens/settings remain placeholders; detailed content and connection behavior remain deferred.
 - UI-001 and TECH-001 source changes are committed on this branch for 1.0.14; tablet and hardware verification remain pending.
 - Home screen title is ПУЛЬТ; duplicate gear button removed.
 - No claim of hardware or physical-tablet validation until user testing.
