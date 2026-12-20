@@ -11,6 +11,25 @@ data class ModbusExchangeResult(
 )
 
 class ModbusTcp(private val host: String, private val port: Int = 502) {
+    // Execute dependent Modbus requests over one TCP connection.
+    // The callback receives a synchronous request/response function; each response
+    // is fully consumed before the next request is sent.
+    fun <T> withSession(block: ((ByteArray) -> ByteArray) -> T): T {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            socket.soTimeout = READ_TIMEOUT_MS
+            val output = socket.getOutputStream()
+            val input = socket.getInputStream()
+            val exchange: (ByteArray) -> ByteArray = { request ->
+                waitForRequestSlot(MIN_REQUEST_INTERVAL_MS)
+                output.write(request)
+                output.flush()
+                readResponse(input)
+            }
+            return block(exchange)
+        }
+    }
+
     fun exchange(
         request: ByteArray,
         minRequestIntervalMs: Long = MIN_REQUEST_INTERVAL_MS,
