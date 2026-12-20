@@ -560,7 +560,7 @@ class MainActivity : Activity() {
             screen = "mediaCenter",
             title = "МЕДИАЦЕНТР",
             message = "Раздел подготовлен. Содержимое и подключение будут настроены позже.",
-            backToSettings = false
+            backToNetwork = false
         )
     }
 
@@ -626,12 +626,6 @@ class MainActivity : Activity() {
             }
         }
 
-        card(content) { block ->
-            section(block, "Свет")
-            settingRow(block, "IP-адрес", store.host())
-            settingRow(block, "Порт", store.port().toString())
-            settingRow(block, "Адрес устройства", "255")
-        }
         card(content) { block ->
             section(block, "Контроллер")
             settingRow(block, "Модель", "Mean Well DCL-02")
