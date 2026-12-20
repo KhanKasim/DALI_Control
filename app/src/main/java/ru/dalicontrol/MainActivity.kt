@@ -387,6 +387,7 @@ class MainActivity : Activity() {
             addVerticalDimmingControls(block, allLevel) { level ->
                 val all = GroupConfig("system:all", "ВСЕ", true, lamps.map { it.key }.toSet())
                 lamps.forEach { lamp -> lampLevels[lamp.key] = level }
+                saveRestoreSnapshot()
                 setGroupBrightness(all, if (level == 0) -1 else level)
                 // CTRL-001: «ВСЕ» also controls every relay; below 50% OFF, 50% and above ON.
                 setAllRelays(level >= 50)
@@ -415,6 +416,7 @@ class MainActivity : Activity() {
                 val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
                 addVerticalDimmingControls(block, selectedLevel) { level ->
                     members.forEach { lamp -> lampLevels[lamp.key] = level }
+                    saveRestoreSnapshot()
                     setGroupBrightness(group, if (level == 0) -1 else level)
                 }
             }
@@ -443,6 +445,7 @@ class MainActivity : Activity() {
                 label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
                     lampLevels[lamp.key] = level
+                    saveRestoreSnapshot()
                     setLampBrightness(lamp, if (level == 0) -1 else level)
                 }
             }
@@ -473,6 +476,7 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
             controls.addView(stateButton(caption, lampLevels[lamp.key] == level, 0xFFF5A93C.toInt(), fontSize = 11f) { action(level) },
+            saveRestoreSnapshot()
                 LinearLayout.LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
         }
         parent.addView(controls)
@@ -854,6 +858,7 @@ class MainActivity : Activity() {
                 block.addView(homeCheck)
                 addDimmingControls(block, lampLevels[lamp.key]) { level ->
                     lampLevels[lamp.key] = level
+                    saveRestoreSnapshot()
                     setLampBrightness(lamp, if (level == 0) -1 else level)
                 }
                 block.setOnLongClickListener {
@@ -954,6 +959,7 @@ class MainActivity : Activity() {
                 val level = group.lampKeys.mapNotNull { lampLevels[it] }.distinct().singleOrNull()
                 addDimmingControls(block, level) { percent ->
                     lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = percent }
+                    saveRestoreSnapshot()
                     setGroupBrightness(group, if (percent == 0) -1 else percent)
                 }
                 block.setOnClickListener { showGroupMembersDialog(group) }
@@ -1160,6 +1166,7 @@ class MainActivity : Activity() {
                     .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
                     .forEach { lamp ->
                         lampLevels[lamp.key] = level
+                        saveRestoreSnapshot()
                         val writeId = nextTx()
                         val statusId = nextTx()
                         val write = when (level) {
@@ -1543,6 +1550,7 @@ class MainActivity : Activity() {
     private fun setLamp(lamp: LampConfig, on: Boolean) {
         activeSceneId = null
         lampLevels[lamp.key] = if (on) 100 else 0
+        saveRestoreSnapshot()
         runNetwork("Команда ${lamp.label}") {
             val id = nextTx()
             val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
@@ -1567,6 +1575,7 @@ class MainActivity : Activity() {
     private fun setLampBrightness(lamp: LampConfig, percent: Int) {
         activeSceneId = null
         lampLevels[lamp.key] = if (percent == -1) 0 else percent
+        saveRestoreSnapshot()
         if (percent == -1) { setLamp(lamp, false); return }
         if (percent == 100) { setLamp(lamp, true); return }
         runNetwork("Яркость ${lamp.label}: $percent%") {
@@ -1592,6 +1601,7 @@ class MainActivity : Activity() {
     private fun setGroupBrightness(group: GroupConfig, percent: Int) {
         activeSceneId = null
         lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = if (percent == -1) 0 else percent }
+        saveRestoreSnapshot()
         if (percent == -1) { setGroup(group, false); return }
         if (percent == 100) { setGroup(group, true); return }
         val members = lamps.filter { it.key in group.lampKeys }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
@@ -1638,6 +1648,7 @@ class MainActivity : Activity() {
     private fun setGroup(group: GroupConfig, on: Boolean) {
         activeSceneId = null
         lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = if (on) 100 else 0 }
+        saveRestoreSnapshot()
         val members = lamps.filter { it.key in group.lampKeys }
             .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
         if (members.isEmpty()) { toast("В группе нет светильников."); return }
