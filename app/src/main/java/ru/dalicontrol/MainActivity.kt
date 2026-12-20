@@ -171,13 +171,12 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, dp(10))
         }
-        val scroll = ScrollView(this).apply { addView(content) }
-        val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
-        val tablet = resources.configuration.smallestScreenWidthDp >= 600
-        val listWidth = if (tablet && currentScreen != "service") (availableWidth * 0.30f).toInt() else -1
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(scroll, LinearLayout.LayoutParams(if (listWidth > 0) listWidth else -1, 0, 1f))
-        if (tablet) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        row.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         parent.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
         if (currentScreen != "home") connectionStatusText?.let { footer ->
             (footer.parent as? android.view.ViewGroup)?.removeView(footer)
