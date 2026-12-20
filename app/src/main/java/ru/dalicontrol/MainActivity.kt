@@ -28,7 +28,7 @@ class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var watchdogScheduled = false
-    private var networkTaskRunning = false
+    @Volatile private var networkTaskRunning = false
     private val watchdogIntervalMs = 5_000L
     private val watchdogRunnable = Runnable { runConnectionWatchdog() }
     private val tx = AtomicInteger(1)
@@ -1419,8 +1419,11 @@ class MainActivity : Activity() {
     private fun runNetwork(title: String, onComplete: (() -> Unit)? = null, task: () -> String) {
         append("$title: выполняется…")
         worker.execute {
+            networkTaskRunning = true
             val result = try { task() } catch (e: Exception) {
-                "ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
+                "ОШИБКА: \${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                networkTaskRunning = false
             }
             runOnUiThread {
                 val communicationError = result.contains("ОШИБКА", ignoreCase = true) ||
@@ -1428,13 +1431,60 @@ class MainActivity : Activity() {
                     result.contains("READ ERROR", ignoreCase = true) ||
                     result.contains("RESPONSE ERROR", ignoreCase = true) ||
                     result.contains("CONTROL ERROR", ignoreCase = true) ||
-                    result.contains("WRITE ERROR", ignoreCase = true)
+                    result.contains("WRITE ERROR", ignoreCase = true) ||
+                    result.contains("нет ответа", ignoreCase = true) ||
+                    result.contains("не подтвержден", ignoreCase = true)
                 connectionState = !communicationError
-                connectionStatusText?.apply {
-                    text = connectionStatusSpannable()
-                }
+                connectionStatusText?.text = connectionStatusSpannable()
+                if (communicationError) scheduleConnectionWatchdog() else stopConnectionWatchdog()
                 onComplete?.invoke()
                 append(result)
+            }
+        }
+    }
+
+    private fun scheduleConnectionWatchdog() {
+        if (watchdogScheduled || isFinishing || isDestroyed) return
+        watchdogScheduled = true
+        mainHandler.postDelayed(watchdogRunnable, watchdogIntervalMs)
+    }
+
+    private fun stopConnectionWatchdog() {
+        watchdogScheduled = false
+        mainHandler.removeCallbacks(watchdogRunnable)
+    }
+
+    private fun runConnectionWatchdog() {
+        watchdogScheduled = false
+        if (isFinishing || isDestroyed || connectionState == true) return
+        if (networkTaskRunning) {
+            scheduleConnectionWatchdog()
+            return
+        }
+        worker.execute {
+            networkTaskRunning = true
+            try {
+                val id = nextTx()
+                val request = Dlc02Protocol.readRelays(id)
+                val reply = ModbusTcp(store.host(), store.port()).exchange(request)
+                val state = Dlc02Protocol.parseRelays(reply, id)
+                runOnUiThread {
+                    state.states.forEachIndexed { index, on -> relayStatuses[index + 1] = on }
+                    connectionState = true
+                    connectionStatusText?.text = connectionStatusSpannable()
+                    refreshHomeIfVisible()
+                    append("Watchdog: связь с DCL-02 восстановлена. Статусы реле обновлены.")
+                    stopConnectionWatchdog()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    connectionState = false
+                    connectionStatusText?.text = connectionStatusSpannable()
+                    append("Watchdog: контроллер пока недоступен — \${e.message ?: e.javaClass.simpleName}")
+                    scheduleConnectionWatchdog()
+                }
+            } finally {
+                networkTaskRunning = false
             }
         }
     }
@@ -1506,6 +1556,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopConnectionWatchdog()
         worker.shutdownNow()
         super.onDestroy()
     }
