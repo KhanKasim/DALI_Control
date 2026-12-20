@@ -217,11 +217,11 @@ class MainActivity : Activity() {
         }
         val destinations = listOf(
             "Пульт" to "home", "Группы" to "groups", "Светильники" to "lamps",
-            "Сцены" to "scenes", "Реле" to "relays", "Настройки" to "service"
+            "Сцены" to "scenes", "Настройки" to "service"
         )
         destinations.forEach { (caption, target) ->
             val selected = when (target) {
-                "service" -> currentScreen in setOf("service", "connection", "configuration", "journal", "diagnostics")
+                "service" -> currentScreen in setOf("service", "connection", "configuration", "relays", "journal", "diagnostics")
                 else -> currentScreen == target
             }
             val tab = Button(this).apply {
@@ -243,7 +243,6 @@ class MainActivity : Activity() {
                         "groups" -> showGroupTable()
                         "lamps" -> showLampTable()
                         "scenes" -> showScenes()
-                        "relays" -> showRelays()
                         "service" -> showServiceMenu()
                     }
                 }
@@ -253,7 +252,6 @@ class MainActivity : Activity() {
                 "groups" -> 1.0f
                 "lamps" -> 1.4f
                 "scenes" -> 1.0f
-                "relays" -> 0.85f
                 else -> 1.2f
             }
             tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), tabWeight).apply {
