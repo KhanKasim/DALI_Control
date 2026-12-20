@@ -569,7 +569,7 @@ class MainActivity : Activity() {
             screen = "projector",
             title = "ПРОЕКТОР",
             message = "Раздел подготовлен. Содержимое и подключение будут настроены позже.",
-            backToSettings = false
+            backToNetwork = false
         )
     }
 
