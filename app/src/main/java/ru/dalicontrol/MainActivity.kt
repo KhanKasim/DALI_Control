@@ -1442,8 +1442,8 @@ class MainActivity : Activity() {
                     val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
                     val statusReply = exchange(statusRequest)
                     val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
-                val value = status.on
-                runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
+                    val value = status.on
+                    runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
                     "${lamp.label}: $diagnosis; статус после команды: ${if (value) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
                 } else "${lamp.label}: $diagnosis\n$exchangeLog"
             }
