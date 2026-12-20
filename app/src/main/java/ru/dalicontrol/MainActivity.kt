@@ -351,6 +351,8 @@ class MainActivity : Activity() {
                 val all = GroupConfig("system:all", "ВСЕ", true, lamps.map { it.key }.toSet())
                 lamps.forEach { lamp -> lampLevels[lamp.key] = level }
                 setGroupBrightness(all, if (level == 0) -1 else level)
+                // CTRL-001: «ВСЕ» also controls every relay; below 50% OFF, 50% and above ON.
+                setAllRelays(level >= 50)
             }
         }
         scenes.filter { it.showOnHome }.forEach { scene ->
@@ -1281,6 +1283,52 @@ class MainActivity : Activity() {
             }
             "Реле: " + state.states.mapIndexed { index, on -> "K${index + 1}=${if (on) "ВКЛ" else "ВЫКЛ"}" }.joinToString(", ") +
                 "\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+        }
+    }
+
+    private fun setAllRelays(on: Boolean) {
+        runNetwork("Все реле: ${if (on) "ВКЛ" else "ВЫКЛ"} по команде плитки «ВСЕ»") {
+            val client = ModbusTcp(store.host(), store.port())
+            client.withSession { exchange ->
+                val readId = nextTx()
+                val readRequest = Dlc02Protocol.readRelays(readId)
+                val readReply = exchange(readRequest)
+                val current = Dlc02Protocol.parseRelays(readReply, readId).states
+                val desired = List(4) { on }
+
+                if (current == desired) {
+                    runOnUiThread {
+                        current.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                        if (currentScreen == "home") showHome()
+                    }
+                    "Реле уже находятся в требуемом состоянии: ${if (on) "все ВКЛ" else "все ВЫКЛ"}. Запись не требуется."
+                } else {
+                    val writeId = nextTx()
+                    val writeRequest = Dlc02Protocol.setRelays(writeId, desired)
+                    val writeReply = exchange(writeRequest)
+                    val diagnosis = diagnoseFc16Reply(writeReply, writeId, 0xA7F9)
+                    if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                        "$diagnosis\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}"
+                    } else {
+                        val verifyId = nextTx()
+                        val verifyRequest = Dlc02Protocol.readRelays(verifyId)
+                        val verifyReply = exchange(verifyRequest)
+                        val actual = Dlc02Protocol.parseRelays(verifyReply, verifyId).states
+                        runOnUiThread {
+                            actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                            if (currentScreen == "home") showHome()
+                        }
+                        val verified = actual == desired
+                        val result = if (verified) {
+                            "ПРОВЕРЕНО: все четыре реле ${if (on) "ВКЛ" else "ВЫКЛ"}."
+                        } else {
+                            "НЕ ВЫПОЛНЕНО: ожидалось ${if (on) "все ВКЛ" else "все ВЫКЛ"}, фактически: " +
+                                actual.mapIndexed { i, value -> "K${i + 1}=${if (value) "ВКЛ" else "ВЫКЛ"}" }.joinToString(", ")
+                        }
+                        "$result\n$diagnosis\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}\nVerify REQ: ${verifyRequest.toHex()}\nVerify RESP: ${verifyReply.toHex()}"
+                    }
+                }
+            }
         }
     }
 
