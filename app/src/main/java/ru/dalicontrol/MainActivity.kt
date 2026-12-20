@@ -209,7 +209,7 @@ class MainActivity : Activity() {
             mainHandler.removeCallbacks(topInfoRunnable)
             mainHandler.post(topInfoRunnable)
         }
-        if (currentScreen == "home") statusLine()
+        statusLine()
         val tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -261,7 +261,6 @@ class MainActivity : Activity() {
         }
         if (addAction != null) tabs.addView(actionButton("+") { addAction() }, LinearLayout.LayoutParams(dp(54), dp(44)).apply { leftMargin = dp(6) })
         root.addView(tabs, LinearLayout.LayoutParams(-1, dp(52)))
-        if (currentScreen != "home") statusLine()
         setContentView(root)
         return root
     }
