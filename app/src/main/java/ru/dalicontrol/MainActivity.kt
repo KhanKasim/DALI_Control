@@ -662,14 +662,12 @@ class MainActivity : Activity() {
         val content = addScroll(page)
 
         card(content) { block ->
-            section(block, "Сервисные функции")
             val tools = listOf(
-                "Сервисное меню" to { requestServiceAccess() },
-                "Сеть" to { showNetworkMenu() },
                 "Светильники" to { showLampTable() },
-                "Реле" to { showRelays() },
                 "Группы" to { showGroupTable() },
-                "Сцены" to { showScenes() }
+                "Реле" to { showRelays() },
+                "Сцены" to { showScenes() },
+                "Сервисное меню" to { requestServiceAccess() }
             )
             tools.forEach { (caption, action) ->
                 block.addView(actionButton(caption.uppercase()) { action() },
@@ -710,6 +708,7 @@ class MainActivity : Activity() {
         card(content) { block ->
             section(block, "Защищённые функции")
             val tools = listOf(
+                "Сеть" to { showNetworkMenu() },
                 "Сменить пароль" to { showPasswordChange() },
                 "Диагностика" to { showDiagnostics() },
                 "Журнал" to { showJournal() },
@@ -1943,7 +1942,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         when (currentScreen) {
             "connection", "mediaCenterSettings", "projectorSettings" -> showNetworkMenu()
-            "network" -> showServiceMenu()
+            "network" -> showProtectedServiceMenu()
             "lamps", "groups", "scenes", "relays" -> showServiceMenu()
             "configuration", "journal", "diagnostics" -> showProtectedServiceMenu()
             "serviceSubmenu" -> showServiceMenu()
