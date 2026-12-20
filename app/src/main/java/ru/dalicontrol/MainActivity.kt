@@ -11,6 +11,8 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -24,6 +26,11 @@ class MainActivity : Activity() {
         private const val REQUEST_IMPORT_CONFIG = 4102
     }
     private val worker = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var watchdogScheduled = false
+    private var networkTaskRunning = false
+    private val watchdogIntervalMs = 5_000L
+    private val watchdogRunnable = Runnable { runConnectionWatchdog() }
     private val tx = AtomicInteger(1)
     private lateinit var store: AppConfigStore
     private lateinit var root: LinearLayout
@@ -721,6 +728,7 @@ class MainActivity : Activity() {
                     }
                 }
                 block.addView(homeCheck)
+                block.addView(actionButton("СОСТАВ ГРУППЫ") { showGroupMembersDialog(group) })
                 val level = group.lampKeys.mapNotNull { lampLevels[it] }.distinct().singleOrNull()
                 addDimmingControls(block, level) { percent ->
                     lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = percent }
@@ -752,14 +760,9 @@ class MainActivity : Activity() {
                 val names = scene.groupLevels.keys.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
                 val namesText = names.joinToString(", ").ifBlank { "—" }
                 contextLabel(block, "Группы: $namesText", 14f)
-                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                controls.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) {
-                    deactivateScene(scene)
-                }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(6) })
-                controls.addView(stateButton("ВКЛ", activeSceneId == scene.id) {
+                block.addView(stateButton("ВКЛ", activeSceneId == scene.id) {
                     activateScene(scene)
-                }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { leftMargin = dp(6) })
-                block.addView(controls)
+                }, LinearLayout.LayoutParams(-1, dp(36)))
                 block.setOnClickListener { showSceneEditorDialog(scene) }
                 block.setOnLongClickListener {
                     AlertDialog.Builder(this).setTitle(scene.name)
@@ -814,7 +817,25 @@ class MainActivity : Activity() {
             row.addView(spinner, LinearLayout.LayoutParams(0, -2, 1f))
             panel.addView(row)
         }
-        if (groups.isEmpty()) label(panel, "Сначала создайте хотя бы одну группу.")
+        if (groups.isEmpty()) label(panel, "Группы светильников пока не созданы.")
+        section(panel, "РЕЛЕ")
+        val relayValues = listOf<Boolean?>(null, false, true)
+        val relayLabels = listOf("НЕ ИСПОЛЬЗОВАТЬ", "ВЫКЛ", "ВКЛ")
+        val relaySelectors = mutableMapOf<Int, Spinner>()
+        relays.sortedBy { it.index }.forEach { relay ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(this).apply {
+                text = relayDisplayName(relay); textSize = 14f; setTextColor(0xFFE0E0E0.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, relayLabels)
+                val selected = relayValues.indexOf(scene.relayStates[relay.index])
+                setSelection(if (selected < 0) 0 else selected)
+            }
+            relaySelectors[relay.index] = spinner
+            row.addView(spinner, LinearLayout.LayoutParams(0, -2, 1f))
+            panel.addView(row)
+        }
         val scroll = ScrollView(this).apply { addView(panel) }
         AlertDialog.Builder(this).setTitle("Настройка сцены").setView(scroll)
             .setNegativeButton("Отмена", null)
@@ -827,8 +848,12 @@ class MainActivity : Activity() {
                         val value = levelValues[spinner.selectedItemPosition]
                         if (value == null) null else groupId to value
                     }.toMap()
+                    val relayStates = relaySelectors.mapNotNull { (relayIndex, spinner) ->
+                        val value = relayValues[spinner.selectedItemPosition]
+                        if (value == null) null else relayIndex to value
+                    }.toMap()
                     val index = scenes.indexOfFirst { it.id == scene.id }
-                    if (index >= 0) scenes[index] = scene.copy(name = name, groupLevels = levels)
+                    if (index >= 0) scenes[index] = scene.copy(name = name, groupLevels = levels, relayStates = relayStates)
                     persist()
                     showScenes()
                 }
