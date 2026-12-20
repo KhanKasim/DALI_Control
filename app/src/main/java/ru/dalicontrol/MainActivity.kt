@@ -759,7 +759,9 @@ class MainActivity : Activity() {
                 label(block, scene.name, 20f)
                 val names = scene.groupLevels.keys.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
                 val namesText = names.joinToString(", ").ifBlank { "—" }
-                contextLabel(block, "Группы: $namesText", 14f)
+                val relayNames = scene.relayStates.keys.sorted().mapNotNull { index -> relays.firstOrNull { it.index == index }?.name }
+                val relayText = relayNames.joinToString(", ").ifBlank { "—" }
+                contextLabel(block, "Группы: $namesText  ·  Реле: $relayText", 14f)
                 block.addView(stateButton("ВКЛ", activeSceneId == scene.id) {
                     activateScene(scene)
                 }, LinearLayout.LayoutParams(-1, dp(36)))
