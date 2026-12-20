@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             }
             canvas.drawPath(path, paint)
             paint.style = Paint.Style.FILL
-            canvas.drawCircle(cx, cy + r * 0.43f, dp(2.4).toFloat(), paint)
+            canvas.drawCircle(cx, cy + r * 0.43f, dp(2).toFloat(), paint)
         }
     }
 
@@ -123,11 +123,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         mainHandler.removeCallbacks(topInfoRunnable)
         super.onPause()
-    }
-
-    override fun onDestroy() {
-        mainHandler.removeCallbacks(topInfoRunnable)
-        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1666,6 +1661,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(topInfoRunnable)
         stopConnectionWatchdog()
         worker.shutdownNow()
         super.onDestroy()
