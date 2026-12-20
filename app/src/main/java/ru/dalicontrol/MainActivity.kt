@@ -48,6 +48,15 @@ class MainActivity : Activity() {
         groups.addAll(store.loadGroups())
         relays.addAll(store.loadRelays())
         scenes.addAll(store.loadScenes())
+        // Однократный сброс старых отметок: после обновления на Пульте сначала только «ВСЕ».
+        val homeMigration = getSharedPreferences("dali_home_migration", MODE_PRIVATE)
+        if (!homeMigration.getBoolean("selection_reset_v1_0_2", false)) {
+            lamps.indices.forEach { i -> lamps[i] = lamps[i].copy(showOnHome = false) }
+            groups.indices.forEach { i -> groups[i] = groups[i].copy(showOnHome = false) }
+            relays.indices.forEach { i -> relays[i] = relays[i].copy(showOnHome = false) }
+            store.save(lamps, groups, relays, scenes)
+            homeMigration.edit().putBoolean("selection_reset_v1_0_2", true).apply()
+        }
         log = TextView(this).apply {
             text = "Журнал DALI Control готов."
             textSize = 13f
@@ -241,26 +250,13 @@ class MainActivity : Activity() {
                 setGroupBrightness(all, if (level == 0) -1 else level)
             }
         }
-        val featuredScene = scenes.firstOrNull { it.name.equals("Проектор", true) } ?: scenes.firstOrNull()
-        featuredScene?.let { scene ->
-            card(zone1, minHeightDp = 172) { block ->
-                label(block, scene.name, 17f)
-                val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                row.addView(stateButton("ВЫКЛ", activeSceneId != scene.id) { deactivateScene(scene) },
-                    LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) })
-                row.addView(stateButton("ВКЛ", activeSceneId == scene.id) { activateScene(scene) },
-                    LinearLayout.LayoutParams(-1, dp(42)))
-                block.addView(row)
-            }
-        }
-
         val groupColumns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
         val leftGroups = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rightGroups = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         groupColumns.addView(leftGroups, LinearLayout.LayoutParams(0, -1, 1f).apply { rightMargin = dp(8) })
         groupColumns.addView(rightGroups, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(8) })
         zone2.addView(groupColumns)
-        val visibleGroups = groups.toList()
+        val visibleGroups = groups.filter { it.showOnHome }
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
@@ -280,7 +276,7 @@ class MainActivity : Activity() {
         rightColumns.addView(relayColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { rightMargin = dp(7) })
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
-        relays.sortedBy { it.index }.forEach { relay ->
+        relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
             card(relayColumn, minHeightDp = 82, verticalPaddingDp = 8) { block ->
                 label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
@@ -292,7 +288,7 @@ class MainActivity : Activity() {
                 block.addView(row)
             }
         }
-        lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
+        lamps.filter { it.showOnHome }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
             card(lampColumn, minHeightDp = 82, verticalPaddingDp = 8) { block ->
                 label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
@@ -615,6 +611,19 @@ class MainActivity : Activity() {
                 label(block, "Светильник ${lamp.label}", 20f)
                 val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
                 contextLabel(block, "Входит в группы: $memberships", 14f)
+                val homeCheck = CheckBox(this).apply {
+                    text = "На главный"
+                    isChecked = lamp.showOnHome
+                    setTextColor(0xFFD8DBE2.toInt())
+                    setOnCheckedChangeListener { _, checked ->
+                        val index = lamps.indexOfFirst { it.key == lamp.key }
+                        if (index >= 0) {
+                            lamps[index] = lamps[index].copy(showOnHome = checked)
+                            persist()
+                        }
+                    }
+                }
+                block.addView(homeCheck)
                 addDimmingControls(block, lampLevels[lamp.key]) { level ->
                     lampLevels[lamp.key] = level
                     setLampBrightness(lamp, if (level == 0) -1 else level)
@@ -700,6 +709,19 @@ class MainActivity : Activity() {
                 label(block, group.name, 20f)
                 val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
                 contextLabel(block, "Состав: $members", 14f)
+                val homeCheck = CheckBox(this).apply {
+                    text = "На главный"
+                    isChecked = group.showOnHome
+                    setTextColor(0xFFD8DBE2.toInt())
+                    setOnCheckedChangeListener { _, checked ->
+                        val index = groups.indexOfFirst { it.id == group.id }
+                        if (index >= 0) {
+                            groups[index] = groups[index].copy(showOnHome = checked)
+                            persist()
+                        }
+                    }
+                }
+                block.addView(homeCheck)
                 val level = group.lampKeys.mapNotNull { lampLevels[it] }.distinct().singleOrNull()
                 addDimmingControls(block, level) { percent ->
                     lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = percent }
@@ -899,6 +921,19 @@ class MainActivity : Activity() {
             card(content, true) { block ->
                 label(block, relay.name, 20f)
                 contextLabel(block, "Нагрузка: —", 14f)
+                val homeCheck = CheckBox(this).apply {
+                    text = "На главный"
+                    isChecked = relay.showOnHome
+                    setTextColor(0xFFD8DBE2.toInt())
+                    setOnCheckedChangeListener { _, checked ->
+                        val index = relays.indexOfFirst { it.index == relay.index }
+                        if (index >= 0) {
+                            relays[index] = relays[index].copy(showOnHome = checked)
+                            persist()
+                        }
+                    }
+                }
+                block.addView(homeCheck)
                 val state = relayStatuses[relay.index]
                 val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 controls.addView(stateButton("ВЫКЛ", state == false) {
@@ -910,13 +945,8 @@ class MainActivity : Activity() {
                 block.addView(controls)
                 block.setOnLongClickListener {
                     AlertDialog.Builder(this).setTitle(relay.name)
-                        .setItems(arrayOf("Переименовать", "Показывать на Пульте: " + if (relay.showOnHome) "да" else "нет")) { _, which ->
-                            if (which == 0) renameRelay(relay) else {
-                                val i = relays.indexOfFirst { it.index == relay.index }
-                                if (i >= 0) relays[i] = relays[i].copy(showOnHome = !relay.showOnHome)
-                                persist(); showRelays()
-                            }
-                        }.show()
+                        .setItems(arrayOf("Переименовать")) { _, _ -> renameRelay(relay) }
+                        .show()
                     true
                 }
             }

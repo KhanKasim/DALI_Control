@@ -25,7 +25,7 @@ data class GroupConfig(
 data class RelayConfig(
     val index: Int,
     val name: String,
-    val showOnHome: Boolean = true
+    val showOnHome: Boolean = false
 )
 
 data class SceneConfig(
@@ -92,7 +92,7 @@ class AppConfigStore(context: Context) {
             val array = JSONArray(raw)
             MutableList(array.length()) { i ->
                 val item = array.getJSONObject(i)
-                RelayConfig(item.getInt("index"), item.getString("name"), item.optBoolean("showOnHome", true))
+                RelayConfig(item.getInt("index"), item.getString("name"), item.optBoolean("showOnHome", false))
             }.also { list ->
                 for (index in 1..4) if (list.none { it.index == index }) list.add(RelayConfig(index, "K$index"))
             }.sortedBy { it.index }.toMutableList()
@@ -280,7 +280,7 @@ class AppConfigStore(context: Context) {
                 require(index in 1..4) { "Неверный номер реле." }
                 val name = item.getString("name").trim()
                 require(name.isNotBlank()) { "Пустое название реле." }
-                importedRelays.add(RelayConfig(index, name, item.optBoolean("showOnHome", true)))
+                importedRelays.add(RelayConfig(index, name, item.optBoolean("showOnHome", false)))
             }
         }
         val normalizedRelays = (1..4).map { index ->
