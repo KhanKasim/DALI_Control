@@ -1082,7 +1082,13 @@ class MainActivity : Activity() {
                     if (currentScreen == "home") showHome()
                     if (currentScreen == "relays") showRelays()
                 }
-                "K$index: ${if (actual[index - 1]) "ВКЛ" else "ВЫКЛ"}; $diagnosis\nREQ: ${writeRequest.toHex()}\nRESP: ${writeReply.toHex()}"
+                val actualState = actual[index - 1]
+                val verification = if (actualState == on) {
+                    "ПРОВЕРЕНО: состояние реле соответствует команде."
+                } else {
+                    "НЕ ВЫПОЛНЕНО: контроллер подтвердил запись, но статус реле не изменился. Ожидалось ${if (on) "ВКЛ" else "ВЫКЛ"}."
+                }
+                "K$index: ${if (actualState) "ВКЛ" else "ВЫКЛ"}; $diagnosis; $verification\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}\nVerify REQ: ${statusRequest.toHex()}\nVerify RESP: ${statusReply.toHex()}"
             }
         }
     }
