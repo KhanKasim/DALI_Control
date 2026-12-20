@@ -1564,7 +1564,7 @@ class MainActivity : Activity() {
         worker.execute {
             networkTaskRunning = true
             val result = try { task() } catch (e: Exception) {
-                "ОШИБКА: \${e.message ?: e.javaClass.simpleName}"
+                "ОШИБКА: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 networkTaskRunning = false
             }
