@@ -169,7 +169,7 @@ class MainActivity : Activity() {
     }
 
     private fun restoreSavedStates() {
-        if (isFinishing || isDestroyed || lamps.isEmpty()) return
+        if (isFinishing || isDestroyed) return
         val prefs = getSharedPreferences("dali_restore", MODE_PRIVATE)
         val lampJson = try { org.json.JSONObject(prefs.getString("lamp_levels", "{}") ?: "{}") }
             catch (_: Exception) { org.json.JSONObject() }
@@ -482,7 +482,6 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
             controls.addView(stateButton(caption, lampLevels[lamp.key] == level, 0xFFF5A93C.toInt(), fontSize = 11f) { action(level) },
-            saveRestoreSnapshot()
                 LinearLayout.LayoutParams(0, dp(30), 1f).apply { leftMargin = dp(1); rightMargin = dp(1) })
         }
         parent.addView(controls)
