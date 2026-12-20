@@ -1397,11 +1397,15 @@ class MainActivity : Activity() {
             log.text = "Журнал очищен."
             showJournal()
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(controls)
+        page.addView(controls, LinearLayout.LayoutParams(-1, -2))
         (log.parent as? android.view.ViewGroup)?.removeView(log)
-        val scroll = ScrollView(this).apply { addView(log) }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            clipToPadding = false
+            addView(log, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        connectionStatusText?.let { footer -> (footer.parent as? android.view.ViewGroup)?.removeView(footer); page.addView(footer) }
     }
 
     private fun showDiagnostics() {
@@ -1428,18 +1432,21 @@ class MainActivity : Activity() {
         runNetwork("Команда ${lamp.label}") {
             val id = nextTx()
             val request = Dlc02Protocol.setLamp(id, lamp.protocolAddress(), on)
-            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
-            val diagnosis = diagnoseFc16Reply(reply, id)
-            val exchangeLog = "TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
-            if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
-                val statusId = nextTx()
-                val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
-                val statusReply = ModbusTcp(store.host(), store.port()).exchange(statusRequest)
-                val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
+            val client = ModbusTcp(store.host(), store.port())
+            client.withSession { exchange ->
+                val reply = exchange(request)
+                val diagnosis = diagnoseFc16Reply(reply, id)
+                val exchangeLog = "TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+                if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                    val statusId = nextTx()
+                    val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
+                    val statusReply = exchange(statusRequest)
+                    val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
                 val value = status.on
                 runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
-                "${lamp.label}: $diagnosis; статус после команды: ${if (value) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
-            } else "${lamp.label}: $diagnosis\n$exchangeLog"
+                    "${lamp.label}: $diagnosis; статус после команды: ${if (value) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
+                } else "${lamp.label}: $diagnosis\n$exchangeLog"
+            }
         }
     }
 
@@ -1451,17 +1458,20 @@ class MainActivity : Activity() {
         runNetwork("Яркость ${lamp.label}: $percent%") {
             val id = nextTx()
             val request = Dlc02Protocol.setBrightness(id, lamp.protocolAddress(), percent)
-            val reply = ModbusTcp(store.host(), store.port()).exchange(request)
-            val diagnosis = diagnoseFc16Reply(reply, id)
-            val exchangeLog = "TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
-            if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
-                val statusId = nextTx()
-                val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
-                val statusReply = ModbusTcp(store.host(), store.port()).exchange(statusRequest)
-                val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
-                runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
-                "${lamp.label}: яркость $percent% принята; состояние: ${if (status.on) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
-            } else "${lamp.label}: $diagnosis\n$exchangeLog"
+            val client = ModbusTcp(store.host(), store.port())
+            client.withSession { exchange ->
+                val reply = exchange(request)
+                val diagnosis = diagnoseFc16Reply(reply, id)
+                val exchangeLog = "TX=$id\nREQ: ${request.toHex()}\nRESP: ${reply.toHex()}"
+                if (diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                    val statusId = nextTx()
+                    val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
+                    val statusReply = exchange(statusRequest)
+                    val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
+                    runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
+                    "${lamp.label}: яркость $percent% принята; состояние: ${if (status.on) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
+                } else "${lamp.label}: $diagnosis\n$exchangeLog"
+            }
         }
     }
 
