@@ -293,10 +293,6 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(scroll, LinearLayout.LayoutParams(-1, -1))
         parent.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (currentScreen != "home") connectionStatusText?.let { footer ->
-            (footer.parent as? android.view.ViewGroup)?.removeView(footer)
-            root.addView(footer)
-        }
         return content
     }
 
