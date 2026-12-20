@@ -1198,34 +1198,37 @@ class MainActivity : Activity() {
         if (index !in 1..4) return
         runNetwork("Реле K$index: ${if (on) "ВКЛ" else "ВЫКЛ"}") {
             val client = ModbusTcp(store.host(), store.port())
-            val readId = nextTx()
-            val readRequest = Dlc02Protocol.readRelays(readId)
-            val readReply = client.exchange(readRequest)
-            val current = Dlc02Protocol.parseRelays(readReply, readId).states.toMutableList()
-            current[index - 1] = on
-            val writeId = nextTx()
-            val writeRequest = Dlc02Protocol.setRelays(writeId, current)
-            val writeReply = client.exchange(writeRequest)
-            val diagnosis = diagnoseFc16Reply(writeReply, writeId, 0xA7F9)
-            if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
-                "$diagnosis\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}"
-            } else {
-                val statusId = nextTx()
-                val statusRequest = Dlc02Protocol.readRelays(statusId)
-                val statusReply = client.exchange(statusRequest)
-                val actual = Dlc02Protocol.parseRelays(statusReply, statusId).states
-                runOnUiThread {
-                    actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
-                    if (currentScreen == "home") showHome()
-                    if (currentScreen == "relays") showRelays()
-                }
-                val actualState = actual[index - 1]
-                val verification = if (actualState == on) {
-                    "ПРОВЕРЕНО: состояние реле соответствует команде."
+            client.withSession { exchange ->
+                val readId = nextTx()
+                val readRequest = Dlc02Protocol.readRelays(readId)
+                val readReply = exchange(readRequest)
+                val current = Dlc02Protocol.parseRelays(readReply, readId).states.toMutableList()
+                current[index - 1] = on
+
+                val writeId = nextTx()
+                val writeRequest = Dlc02Protocol.setRelays(writeId, current)
+                val writeReply = exchange(writeRequest)
+                val diagnosis = diagnoseFc16Reply(writeReply, writeId, 0xA7F9)
+                if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                    "$diagnosis\\nRead REQ: ${readRequest.toHex()}\\nRead RESP: ${readReply.toHex()}\\nWrite REQ: ${writeRequest.toHex()}\\nWrite RESP: ${writeReply.toHex()}"
                 } else {
-                    "НЕ ВЫПОЛНЕНО: контроллер подтвердил запись, но статус реле не изменился. Ожидалось ${if (on) "ВКЛ" else "ВЫКЛ"}."
+                    val statusId = nextTx()
+                    val statusRequest = Dlc02Protocol.readRelays(statusId)
+                    val statusReply = exchange(statusRequest)
+                    val actual = Dlc02Protocol.parseRelays(statusReply, statusId).states
+                    runOnUiThread {
+                        actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                        if (currentScreen == "home") showHome()
+                        if (currentScreen == "relays") showRelays()
+                    }
+                    val actualState = actual[index - 1]
+                    val verification = if (actualState == on) {
+                        "ПРОВЕРЕНО: состояние реле соответствует команде."
+                    } else {
+                        "НЕ ВЫПОЛНЕНО: контроллер подтвердил запись, но статус реле не изменился. Ожидалось ${if (on) "ВКЛ" else "ВЫКЛ"}."
+                    }
+                    "K$index: ${if (actualState) "ВКЛ" else "ВЫКЛ"}; $diagnosis; $verification\\nRead REQ: ${readRequest.toHex()}\\nRead RESP: ${readReply.toHex()}\\nWrite REQ: ${writeRequest.toHex()}\\nWrite RESP: ${writeReply.toHex()}\\nVerify REQ: ${statusRequest.toHex()}\\nVerify RESP: ${statusReply.toHex()}"
                 }
-                "K$index: ${if (actualState) "ВКЛ" else "ВЫКЛ"}; $diagnosis; $verification\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}\nVerify REQ: ${statusRequest.toHex()}\nVerify RESP: ${statusReply.toHex()}"
             }
         }
     }
