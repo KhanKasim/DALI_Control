@@ -45,7 +45,7 @@ Superseded items are retained for history and are not deleted from the backlog.
 
 ## Implementation stages
 1. Port the approved interface specification v2.0 and revised navigation.
-2. Complete navigation and all five top-level sections.
+2. Complete navigation and all four approved top-level sections.
 3. Preserve existing control and configuration logic.
 4. Review layout on tablet-sized landscape displays.
 5. Build with GitHub Actions; verify APK archive integrity.
@@ -55,6 +55,6 @@ Superseded items are retained for history and are not deleted from the backlog.
 - Current app version: 1.0.11; version code 26.
 - Android orientation locked to landscape.
 - GitHub Actions includes this release branch.
-- Six-section navigation is wired to the existing screen handlers.
+- Legacy Группы, Светильники, and Сцены tabs remain temporarily; their removal and the Медиацентр/Проектор tabs are still queued under UI-002.
 - Home screen title is ПУЛЬТ; duplicate gear button removed.
 - No claim of hardware or physical-tablet validation until user testing.
