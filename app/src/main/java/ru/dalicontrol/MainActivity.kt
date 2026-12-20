@@ -216,11 +216,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val destinations = listOf(
-            "Пульт" to "home", "Настройки" to "service"
+            "Пульт" to "home",
+            "Медиацентр" to "mediaCenter",
+            "Проектор" to "projector",
+            "Настройки" to "service"
         )
         destinations.forEach { (caption, target) ->
             val selected = when (target) {
-                "service" -> currentScreen in setOf("service", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics")
+                "service" -> currentScreen in setOf("service", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings")
                 else -> currentScreen == target
             }
             val tab = Button(this).apply {
@@ -239,11 +242,13 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (target) {
                         "home" -> showHome()
+                        "mediaCenter" -> showMediaCenter()
+                        "projector" -> showProjector()
                         "service" -> showServiceMenu()
                     }
                 }
             }
-            val tabWeight = if (target == "home") 0.9f else 1.2f
+            val tabWeight = 1f
             tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), tabWeight).apply {
                 leftMargin = dp(3); rightMargin = dp(3)
             })
@@ -550,6 +555,56 @@ class MainActivity : Activity() {
         } catch (_: Exception) { false }
     }
 
+    private fun showMediaCenter() {
+        showDevicePlaceholder(
+            screen = "mediaCenter",
+            title = "МЕДИАЦЕНТР",
+            message = "Раздел подготовлен. Содержимое и подключение будут настроены позже.",
+            backToSettings = false
+        )
+    }
+
+    private fun showProjector() {
+        showDevicePlaceholder(
+            screen = "projector",
+            title = "ПРОЕКТОР",
+            message = "Раздел подготовлен. Содержимое и подключение будут настроены позже.",
+            backToSettings = false
+        )
+    }
+
+    private fun showMediaCenterSettings() {
+        showDevicePlaceholder(
+            screen = "mediaCenterSettings",
+            title = "НАСТРОЙКА МЕДИАЦЕНТРА",
+            message = "Параметры подключения будут добавлены после согласования.",
+            backToSettings = true
+        )
+    }
+
+    private fun showProjectorSettings() {
+        showDevicePlaceholder(
+            screen = "projectorSettings",
+            title = "НАСТРОЙКА ПРОЕКТОРА",
+            message = "Параметры подключения будут добавлены после согласования.",
+            backToSettings = true
+        )
+    }
+
+    private fun showDevicePlaceholder(screen: String, title: String, message: String, backToSettings: Boolean) {
+        currentScreen = screen
+        val page = baseScreen(title, true)
+        val content = addScroll(page)
+        card(content) { block ->
+            section(block, title)
+            label(block, message, 16f)
+            if (backToSettings) {
+                block.addView(actionButton("НАЗАД К НАСТРОЙКАМ") { showServiceMenu() },
+                    LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+            }
+        }
+    }
+
     private fun showServiceMenu() {
         currentScreen = "service"
         val page = baseScreen("НАСТРОЙКИ")
@@ -565,6 +620,8 @@ class MainActivity : Activity() {
                 "Реле" to { showRelays() },
                 "Группы" to { showGroupTable() },
                 "Сцены" to { showScenes() },
+                "Медиацентр — настройка" to { showMediaCenterSettings() },
+                "Проектор — настройка" to { showProjectorSettings() },
                 "Журнал" to { showJournal() },
                 "Диагностика" to { showDiagnostics() },
                 "Сменить пароль" to { showPasswordChange() }
@@ -1702,8 +1759,9 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         when (currentScreen) {
-            "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics" -> showServiceMenu()
+            "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings" -> showServiceMenu()
             "service" -> showHome()
+            "mediaCenter", "projector" -> showHome()
             "home" -> super.onBackPressed()
             else -> showHome()
         }
