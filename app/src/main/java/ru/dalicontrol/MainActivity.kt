@@ -683,6 +683,7 @@ class MainActivity : Activity() {
             settingRow(block, "Версия прошивки", "—")
             settingRow(block, "Период опроса", "По запросу")
         }
+    }
 
     private fun showNetworkMenu() {
         currentScreen = "network"
