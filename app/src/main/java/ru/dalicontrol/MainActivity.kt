@@ -223,7 +223,7 @@ class MainActivity : Activity() {
         )
         destinations.forEach { (caption, target) ->
             val selected = when (target) {
-                "service" -> currentScreen in setOf("service", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings")
+                "service" -> currentScreen in setOf("service", "serviceSubmenu", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings")
                 else -> currentScreen == target
             }
             val tab = Button(this).apply {
@@ -497,7 +497,7 @@ class MainActivity : Activity() {
             }
             .setPositiveButton("Войти") { _, _ ->
                 if (verifyPassword(input.text.toString())) {
-                    showServiceMenu()
+                    showProtectedServiceMenu()
                 } else {
                     toast("Неверный пароль. Можно повторить вход или воспользоваться восстановлением доступа.")
                     requestServiceAccess()
@@ -518,7 +518,7 @@ class MainActivity : Activity() {
                 val a = first.text.toString(); val b = second.text.toString()
                 if (a.length < 4) toast("Пароль должен содержать не менее 4 символов.")
                 else if (a != b) toast("Пароли не совпадают.")
-                else { savePassword(a); toast("Пароль сохранён."); showServiceMenu() }
+                else { savePassword(a); toast("Пароль сохранён."); showProtectedServiceMenu() }
             }.show()
     }
 
@@ -610,21 +610,17 @@ class MainActivity : Activity() {
         val page = baseScreen("НАСТРОЙКИ")
         val content = addScroll(page)
 
-        // Основные сервисные переходы показываем первыми, чтобы они были видны сразу.
         card(content) { block ->
             section(block, "Сервисные функции")
             val tools = listOf(
+                "Сервисное меню" to { requestServiceAccess() },
                 "Подключение" to { showConnection() },
-                "Конфигурация" to { showConfiguration() },
                 "Светильники" to { showLampTable() },
                 "Реле" to { showRelays() },
                 "Группы" to { showGroupTable() },
                 "Сцены" to { showScenes() },
                 "Медиацентр — настройка" to { showMediaCenterSettings() },
-                "Проектор — настройка" to { showProjectorSettings() },
-                "Журнал" to { showJournal() },
-                "Диагностика" to { showDiagnostics() },
-                "Сменить пароль" to { showPasswordChange() }
+                "Проектор — настройка" to { showProjectorSettings() }
             )
             tools.forEach { (caption, action) ->
                 block.addView(actionButton(caption.uppercase()) { action() },
@@ -674,6 +670,25 @@ class MainActivity : Activity() {
             getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
             toast("Настройки сохранены.")
         }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
+    }
+
+    private fun showProtectedServiceMenu() {
+        currentScreen = "serviceSubmenu"
+        val page = baseScreen("СЕРВИСНОЕ МЕНЮ", true)
+        val content = addScroll(page)
+        card(content) { block ->
+            section(block, "Защищённые функции")
+            val tools = listOf(
+                "Сменить пароль" to { showPasswordChange() },
+                "Диагностика" to { showDiagnostics() },
+                "Журнал" to { showJournal() },
+                "Конфигурация" to { showConfiguration() }
+            )
+            tools.forEach { (caption, action) ->
+                block.addView(actionButton(caption.uppercase()) { action() },
+                    LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+            }
+        }
     }
 
     private fun contextLabel(parent: LinearLayout, text: String, size: Float = 14f) {
@@ -1769,7 +1784,9 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         when (currentScreen) {
-            "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings" -> showServiceMenu()
+            "connection", "lamps", "groups", "scenes", "relays", "mediaCenterSettings", "projectorSettings" -> showServiceMenu()
+            "configuration", "journal", "diagnostics" -> showProtectedServiceMenu()
+            "serviceSubmenu" -> showServiceMenu()
             "service" -> showHome()
             "mediaCenter", "projector" -> showHome()
             "home" -> super.onBackPressed()
