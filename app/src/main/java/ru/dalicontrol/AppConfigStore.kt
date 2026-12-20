@@ -32,7 +32,9 @@ data class SceneConfig(
     val id: String,
     val name: String,
     // Group ID -> level: 0=OFF, 25/50/75=brightness presets, 100=ON.
-    val groupLevels: Map<String, Int> = emptyMap()
+    val groupLevels: Map<String, Int> = emptyMap(),
+    // Missing relay index means this scene does not control that relay.
+    val relayStates: Map<Int, Boolean> = emptyMap()
 )
 
 data class ImportedAppConfig(
@@ -115,7 +117,15 @@ class AppConfigStore(context: Context) {
                     val level = levelsJson.optInt(key, 0)
                     if (level in listOf(0, 25, 50, 75, 100)) levels[key] = level
                 }
-                SceneConfig(item.getString("id"), item.getString("name"), levels)
+                val relayStatesJson = item.optJSONObject("relayStates") ?: JSONObject()
+                val relayStates = mutableMapOf<Int, Boolean>()
+                val relayKeys = relayStatesJson.keys()
+                while (relayKeys.hasNext()) {
+                    val key = relayKeys.next()
+                    val index = key.toIntOrNull() ?: continue
+                    if (index in 1..4) relayStates[index] = relayStatesJson.optBoolean(key, false)
+                }
+                SceneConfig(item.getString("id"), item.getString("name"), levels, relayStates)
             }
         } catch (_: Exception) {
             mutableListOf()
@@ -161,6 +171,9 @@ class AppConfigStore(context: Context) {
                 put("name", scene.name)
                 put("groupLevels", JSONObject().apply {
                     scene.groupLevels.forEach { (groupId, level) -> put(groupId, level) }
+                })
+                put("relayStates", JSONObject().apply {
+                    scene.relayStates.forEach { (index, on) -> put(index.toString(), on) }
                 })
             })
         }
@@ -222,6 +235,9 @@ class AppConfigStore(context: Context) {
                 put("name", scene.name)
                 put("groupLevels", JSONObject().apply {
                     scene.groupLevels.forEach { (groupId, level) -> put(groupId, level) }
+                })
+                put("relayStates", JSONObject().apply {
+                    scene.relayStates.forEach { (index, on) -> put(index.toString(), on) }
                 })
             })
         }
@@ -308,7 +324,16 @@ class AppConfigStore(context: Context) {
                     }
                     levels[key] = level
                 }
-                importedScenes.add(SceneConfig(id, name, levels))
+                val relayStatesJson = item.optJSONObject("relayStates") ?: JSONObject()
+                val relayStates = mutableMapOf<Int, Boolean>()
+                val relayKeys = relayStatesJson.keys()
+                while (relayKeys.hasNext()) {
+                    val key = relayKeys.next()
+                    val index = key.toIntOrNull()
+                    require(index != null && index in 1..4) { "Некорректный номер реле в сцене $name." }
+                    relayStates[index] = relayStatesJson.getBoolean(key)
+                }
+                importedScenes.add(SceneConfig(id, name, levels, relayStates))
             }
         }
         return ImportedAppConfig(host, port, normalizedLamps, importedGroups, normalizedRelays, importedScenes)
