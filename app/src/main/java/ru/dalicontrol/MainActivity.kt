@@ -361,13 +361,42 @@ class MainActivity : Activity() {
 
     private fun requestServiceAccess() {
         val security = getSharedPreferences("dali_security", MODE_PRIVATE)
-        if (!security.contains("password_hash")) { showPasswordSetup(); return }
-        val input = EditText(this).apply { inputType = 129; hint = "Пароль"; setSingleLine(true) }
-        AlertDialog.Builder(this).setTitle("Доступ к настройкам").setView(input)
+        // Если запись защиты неполная (например, после сбоя сохранения), не оставляем
+        // пользователя без доступа к настройкам — предлагаем создать пароль заново.
+        if (!security.contains("password_hash") || !security.contains("password_salt")) {
+            showPasswordSetup()
+            return
+        }
+        val input = EditText(this).apply {
+            inputType = 129
+            hint = "Пароль"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Доступ к настройкам")
+            .setMessage("Введите пароль сервисного меню.")
+            .setView(input)
             .setNegativeButton("Отмена", null)
+            .setNeutralButton("Забыли пароль?") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Сброс пароля")
+                    .setMessage("Локальная защита будет сброшена. После этого потребуется создать новый пароль.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Сбросить") { _, _ ->
+                        security.edit().clear().apply()
+                        showPasswordSetup()
+                    }
+                    .show()
+            }
             .setPositiveButton("Войти") { _, _ ->
-                if (verifyPassword(input.text.toString())) showServiceMenu() else toast("Неверный пароль.")
-            }.show()
+                if (verifyPassword(input.text.toString())) {
+                    showServiceMenu()
+                } else {
+                    toast("Неверный пароль. Можно повторить вход или воспользоваться восстановлением доступа.")
+                    requestServiceAccess()
+                }
+            }
+            .show()
     }
 
     private fun showPasswordSetup() {
@@ -542,7 +571,9 @@ class MainActivity : Activity() {
         content.addView(actionButton("ЗАГРУЗИТЬ КОНФИГУРАЦИЮ") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
+                // Некоторые файловые менеджеры не показывают JSON при строгом MIME-фильтре.
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/json"))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivityForResult(intent, REQUEST_IMPORT_CONFIG)
