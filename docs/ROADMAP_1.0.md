@@ -11,12 +11,13 @@ Release branch: release/1.0-redesign
 - Target: 11-inch Android tablet in landscape orientation.
 
 ## Navigation
-Approved revised top-level navigation:
+Approved target top-level navigation:
 1. Пульт
-2. Реле
-3. Медиацентр
-4. Проектор
-5. Настройки
+2. Медиацентр
+3. Проектор
+4. Настройки
+
+Реле is managed from the Настройки service menu, not as a top-level tab.
 
 Группы, Светильники, and Сцены are managed from the Настройки service menu and are not top-level tabs. Scenes selected for the Пульт are displayed as tiles directly below the ВСЕ tile.
 
@@ -39,7 +40,7 @@ Superseded items are retained for history and are not deleted from the backlog.
 |---|---|---|---|
 | TECH-001 | Use one TCP session for manual individual-lamp commands. | In manual individual-lamp control, send the write command and read/verify the resulting lamp status sequentially over one TCP connection, following the successful single-session approach used for relay K1. Preserve the existing Modbus request format, register addresses, status decoding, and scene activation logic. | Approved; queued for a future build. Do not start a build until separately requested. |
 | UI-001 | Correct the Journal screen layout. | Keep the controller/Wi-Fi/clock status row in its normal fixed position above tab navigation; do not move or duplicate it inside the Journal page. Give the journal text area all available vertical space between the action buttons and the bottom boundary, with an explicit full-width layout and independent scrolling. Preserve text selection and copy functionality. Review the result on the 11-inch landscape tablet. | Approved; queued for a future version. Do not implement or build until separately requested. |
-| UI-002 | Revise top-level navigation and add media-device tabs. | Top-level tabs: Пульт, Реле, Медиацентр, Проектор, Настройки. Remove Группы, Светильники, and Сцены from top-level navigation; keep their management screens accessible from the Настройки service menu. Add Медиацентр and Проектор tabs. Add separate Настройки service-menu entries for configuring each device connection. The exact connection fields and embedded-interface behavior are to be finalized before implementation. | Approved; queued for a future version. Do not implement or build until separately requested. |
+| UI-002 | Revise top-level navigation and add media-device tabs. | Target top-level tabs: Пульт, Медиацентр, Проектор, Настройки. Remove Реле, Группы, Светильники, and Сцены from top-level navigation; keep their management screens accessible from the Настройки service menu. Relay management is already present in the service menu. Add Медиацентр and Проектор tabs. Add separate Настройки service-menu entries for configuring each device connection. The exact connection fields and embedded-interface behavior are to be finalized before implementation. | Partially implemented in 1.0.11: Реле removed from top navigation; relay management remains in Настройки. Медиацентр/Проектор tabs and the remaining navigation consolidation are still queued. Do not implement remaining items until separately requested. |
 | UI-003 | Allow selected scenes to appear on Пульт. | Add a «Показывать на пульте» checkbox to the scene editor. When enabled, show that scene as a tile directly below the ВСЕ tile on Пульт; when disabled, keep the scene available in scene management but hide it from Пульт. Persist the setting through configuration save, import, and export. | Approved; queued for a future version. Do not implement or build until separately requested. |
 
 ## Implementation stages
@@ -51,7 +52,7 @@ Superseded items are retained for history and are not deleted from the backlog.
 6. User tests on the actual 11-inch tablet and DCL-02 hardware before release approval.
 
 ## Current implementation notes
-- Version name 1.0; version code 15.
+- Current app version: 1.0.11; version code 26.
 - Android orientation locked to landscape.
 - GitHub Actions includes this release branch.
 - Six-section navigation is wired to the existing screen handlers.
