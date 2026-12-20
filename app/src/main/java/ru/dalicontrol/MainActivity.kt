@@ -152,6 +152,43 @@ class MainActivity : Activity() {
         refreshRelayStatuses()
     }
 
+    private fun saveRestoreSnapshot() {
+        val lampJson = org.json.JSONObject()
+        lampLevels.forEach { (key, level) -> lampJson.put(key, level) }
+        val relayJson = org.json.JSONObject()
+        relayStatuses.forEach { (index, on) -> relayJson.put(index.toString(), on) }
+        getSharedPreferences("dali_restore", MODE_PRIVATE).edit()
+            .putString("lamp_levels", lampJson.toString())
+            .putString("relay_states", relayJson.toString())
+            .apply()
+    }
+
+    private fun restoreSavedStates() {
+        if (isFinishing || isDestroyed || lamps.isEmpty()) return
+        val prefs = getSharedPreferences("dali_restore", MODE_PRIVATE)
+        val lampJson = try { org.json.JSONObject(prefs.getString("lamp_levels", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+        val relayJson = try { org.json.JSONObject(prefs.getString("relay_states", "{}") ?: "{}") }
+            catch (_: Exception) { org.json.JSONObject() }
+
+        val savedLamps = lamps.mapNotNull { lamp ->
+            if (lampJson.has(lamp.key)) {
+                val level = lampJson.optInt(lamp.key, -1)
+                if (level in listOf(0, 25, 50, 75, 100)) lamp to level else null
+            } else null
+        }
+        val savedRelays = (1..4).mapNotNull { index ->
+            if (relayJson.has(index.toString())) index to relayJson.optBoolean(index.toString()) else null
+        }
+        if (savedLamps.isEmpty() && savedRelays.isEmpty()) {
+            append("Автовосстановление: сохранённых состояний пока нет.")
+            return
+        }
+        append("Автовосстановление: через 5 секунд после запуска восстановление ${savedLamps.size} светильников и ${savedRelays.size} реле.")
+        savedLamps.forEach { (lamp, level) -> setLampBrightness(lamp, if (level == 0) -1 else level) }
+        savedRelays.forEach { (index, on) -> setRelay(index, on) }
+    }
+
     private fun connectionStatusSpannable(): CharSequence {
         val prefix = "MEAN WELL DCL-02  ·  Modbus TCP  ·  "
         val state = when (connectionState) {
@@ -1192,6 +1229,7 @@ class MainActivity : Activity() {
                         val actual = Dlc02Protocol.parseRelays(verifyReply, verifyId).states
                         runOnUiThread {
                             actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                        saveRestoreSnapshot()
                             if (currentScreen == "home") showHome()
                             if (currentScreen == "relays") showRelays()
                         }
@@ -1299,6 +1337,7 @@ class MainActivity : Activity() {
                 if (current == desired) {
                     runOnUiThread {
                         current.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                        saveRestoreSnapshot()
                         if (currentScreen == "home") showHome()
                     }
                     "Реле уже находятся в требуемом состоянии: ${if (on) "все ВКЛ" else "все ВЫКЛ"}. Запись не требуется."
@@ -1316,6 +1355,7 @@ class MainActivity : Activity() {
                         val actual = Dlc02Protocol.parseRelays(verifyReply, verifyId).states
                         runOnUiThread {
                             actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                        saveRestoreSnapshot()
                             if (currentScreen == "home") showHome()
                         }
                         val verified = actual == desired
@@ -1356,6 +1396,7 @@ class MainActivity : Activity() {
                     val actual = Dlc02Protocol.parseRelays(statusReply, statusId).states
                     runOnUiThread {
                         actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                        saveRestoreSnapshot()
                         if (currentScreen == "home") showHome()
                         if (currentScreen == "relays") showRelays()
                     }
