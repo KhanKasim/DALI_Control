@@ -13,6 +13,14 @@ import android.text.style.ForegroundColorSpan
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Paint
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -47,6 +55,47 @@ class MainActivity : Activity() {
     private var currentScreen = "home"
     private var connectionState: Boolean? = null
     private var connectionStatusText: TextView? = null
+    private var clockText: TextView? = null
+    private var wifiStatusView: WifiStatusView? = null
+
+    private val topInfoRunnable = object : Runnable {
+        override fun run() {
+            clockText?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            wifiStatusView?.setConnected(isWifiConnected())
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private inner class WifiStatusView : View(this@MainActivity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var connected = false
+        fun setConnected(value: Boolean) { if (connected != value) { connected = value; invalidate() } }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            paint.color = if (connected) 0xFF63C78A.toInt() else 0xFF777D87.toInt()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2).toFloat()
+            paint.strokeCap = Paint.Cap.ROUND
+            val cx = width / 2f
+            val cy = height * 0.78f
+            val r = minOf(width, height) * 0.40f
+            val path = Path().apply {
+                moveTo(cx - r, cy - r * 0.42f); quadTo(cx, cy - r * 1.28f, cx + r, cy - r * 0.42f)
+                moveTo(cx - r * 0.65f, cy - r * 0.05f); quadTo(cx, cy - r * 0.72f, cx + r * 0.65f, cy - r * 0.05f)
+                moveTo(cx - r * 0.29f, cy + r * 0.25f); quadTo(cx, cy - r * 0.10f, cx + r * 0.29f, cy + r * 0.25f)
+            }
+            canvas.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(cx, cy + r * 0.43f, dp(2.4).toFloat(), paint)
+        }
+    }
 
     private fun applyImmersiveMode() {
         @Suppress("DEPRECATION")
@@ -68,6 +117,17 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        if (clockText != null) { mainHandler.removeCallbacks(topInfoRunnable); mainHandler.post(topInfoRunnable) }
+    }
+
+    override fun onPause() {
+        mainHandler.removeCallbacks(topInfoRunnable)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(topInfoRunnable)
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,6 +174,25 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(12), dp(18), dp(10))
             setBackgroundColor(0xFF171920.toInt())
         }
+        val topInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            val wifi = WifiStatusView().apply { contentDescription = "Состояние Wi-Fi" }
+            wifiStatusView = wifi
+            addView(wifi, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(8) })
+            val clock = TextView(this@MainActivity).apply {
+                text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                textSize = 19f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(0xFFD8DBE2.toInt())
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            clockText = clock
+            addView(clock, LinearLayout.LayoutParams(-2, dp(30)))
+        }
+        root.addView(topInfo, LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(5) })
+        mainHandler.removeCallbacks(topInfoRunnable)
+        mainHandler.post(topInfoRunnable)
         fun statusLine() {
             val status = TextView(this).apply {
                 text = connectionStatusSpannable()
