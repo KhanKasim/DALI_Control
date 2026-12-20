@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private val relays = mutableListOf<RelayConfig>()
     private val scenes = mutableListOf<SceneConfig>()
     private val statuses = mutableMapOf<String, Boolean>()
+    private val lampFaults = mutableMapOf<String, String>()
     private val relayStatuses = mutableMapOf<Int, Boolean>()
     private val lampLevels = mutableMapOf<String, Int>()
     private var activeSceneId: String? = null
@@ -150,6 +151,10 @@ class MainActivity : Activity() {
         }
         showHome()
         refreshRelayStatuses()
+        mainHandler.postDelayed({
+            restoreSavedStates()
+            refreshLampStatuses()
+        }, 5_000L)
     }
 
     private fun saveRestoreSnapshot() {
@@ -448,6 +453,7 @@ class MainActivity : Activity() {
                     saveRestoreSnapshot()
                     setLampBrightness(lamp, if (level == 0) -1 else level)
                 }
+                addLampStatusLabel(block, lamp)
             }
         }
     }
@@ -675,37 +681,6 @@ class MainActivity : Activity() {
             settingRow(block, "Версия прошивки", "—")
             settingRow(block, "Период опроса", "По запросу")
         }
-        var restoreEnabled = getSharedPreferences("dali_settings", MODE_PRIVATE).getBoolean("restore_states", false)
-        card(content) { block ->
-            section(block, "Система")
-            val toggleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            lateinit var offButton: Button
-            lateinit var onButton: Button
-            offButton = stateButton("ВЫКЛ", !restoreEnabled) {
-                restoreEnabled = false
-                styleStateButton(offButton, true)
-                styleStateButton(onButton, false)
-            }
-            onButton = stateButton("ВКЛ", restoreEnabled) {
-                restoreEnabled = true
-                styleStateButton(offButton, false)
-                styleStateButton(onButton, true)
-            }
-            toggleRow.addView(TextView(this).apply {
-                text = "Восстановление состояний при старте"
-                textSize = 15f
-                setTextColor(0xFFD8DBE2.toInt())
-            }, LinearLayout.LayoutParams(0, dp(46), 1f))
-            toggleRow.addView(offButton, LinearLayout.LayoutParams(dp(78), dp(32)).apply { rightMargin = dp(6) })
-            toggleRow.addView(onButton, LinearLayout.LayoutParams(dp(78), dp(32)))
-            block.addView(toggleRow)
-        }
-        val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
-        content.addView(actionButton("СОХРАНИТЬ") {
-            getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
-            toast("Настройки сохранены.")
-        }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
-    }
 
     private fun showNetworkMenu() {
         currentScreen = "network"
@@ -861,6 +836,7 @@ class MainActivity : Activity() {
                     saveRestoreSnapshot()
                     setLampBrightness(lamp, if (level == 0) -1 else level)
                 }
+                addLampStatusLabel(block, lamp)
                 block.setOnLongClickListener {
                     AlertDialog.Builder(this).setTitle(lamp.label)
                         .setItems(arrayOf("Удалить светильник")) { _, _ -> confirmDeleteLamp(lamp) }.show()
@@ -1202,6 +1178,7 @@ class MainActivity : Activity() {
                             val status = Dlc02Protocol.parseStatus(
                                 statusResult.response, item.statusId, item.lamp.protocolAddress()
                             )
+                            recordLampStatus(item.lamp, status)
                             updates[item.lamp.key] = status.on
                             line += "; " + if (status.on) "ВКЛ" else "ВЫКЛ"
                         } catch (e: Exception) {
@@ -1543,7 +1520,12 @@ class MainActivity : Activity() {
         label(content, "Количество групп: ${groups.size}")
         label(content, "Количество сцен: ${scenes.size}")
         label(content, "Количество реле: ${relays.size}")
-        label(content, "Диагностика аварий светильников будет добавлена отдельно.")
+        section(content, "Состояние светильников и аварии")
+        lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
+            val state = statuses[lamp.key]?.let { if (it) "ВКЛ" else "ВЫКЛ" } ?: "НЕТ ДАННЫХ"
+            val fault = lampFaults[lamp.key]
+            label(content, "${lamp.label}: $state" + if (fault.isNullOrBlank()) " • аварий нет" else " • АВАРИЯ: $fault")
+        }
         content.addView(actionButton("ОТКРЫТЬ ЖУРНАЛ") { showJournal() })
     }
 
@@ -1564,6 +1546,7 @@ class MainActivity : Activity() {
                     val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
                     val statusReply = exchange(statusRequest)
                     val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
+                    recordLampStatus(lamp, status)
                     val value = status.on
                     runOnUiThread { statuses[lamp.key] = value; refreshHomeIfVisible() }
                     "${lamp.label}: $diagnosis; статус после команды: ${if (value) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
@@ -1591,6 +1574,7 @@ class MainActivity : Activity() {
                     val statusRequest = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
                     val statusReply = exchange(statusRequest)
                     val status = Dlc02Protocol.parseStatus(statusReply, statusId, lamp.protocolAddress())
+                    recordLampStatus(lamp, status)
                     runOnUiThread { statuses[lamp.key] = status.on; refreshHomeIfVisible() }
                     "${lamp.label}: яркость $percent% принята; состояние: ${if (status.on) "ВКЛ" else "ВЫКЛ"}\n$exchangeLog\nFC23 REQ: ${statusRequest.toHex()}\nFC23 RESP: ${statusReply.toHex()}"
                 } else "${lamp.label}: $diagnosis\n$exchangeLog"
@@ -1632,6 +1616,7 @@ class MainActivity : Activity() {
                     if (diagnosis.startsWith("ПОДТВЕРЖДЕНО") && statusResult?.response != null) {
                         try {
                             val status = Dlc02Protocol.parseStatus(statusResult.response, command.third.third, lamp.protocolAddress())
+                            recordLampStatus(lamp, status)
                             statusUpdates[lamp.key] = status.on
                             line += "; состояние: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
                         } catch (e: Exception) { line += "; ошибка чтения статуса: ${e.message}" }
@@ -1693,6 +1678,7 @@ class MainActivity : Activity() {
                         if (statusReply != null) {
                             try {
                                 val status = Dlc02Protocol.parseStatus(statusReply, command.third.third, lamp.protocolAddress())
+                                recordLampStatus(lamp, status)
                                 statusUpdates[lamp.key] = status.on
                                 line += "; статус: ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
                             } catch (e: Exception) {
@@ -1714,6 +1700,65 @@ class MainActivity : Activity() {
                 refreshHomeIfVisible()
             }
             output.joinToString("\n\n")
+        }
+    }
+
+    private fun recordLampStatus(lamp: LampConfig, status: Dlc02Protocol.Status) {
+        val faults = buildList {
+            if (status.driverFault) add("неисправность драйвера")
+            if (status.lampFault) add("неисправность лампы")
+        }.joinToString(", ")
+        runOnUiThread {
+            statuses[lamp.key] = status.on
+            if (faults.isBlank()) lampFaults.remove(lamp.key) else lampFaults[lamp.key] = faults
+            refreshHomeIfVisible()
+        }
+    }
+
+    private fun addLampStatusLabel(parent: LinearLayout, lamp: LampConfig) {
+        val actual = statuses[lamp.key]
+        val fault = lampFaults[lamp.key]
+        val line = when {
+            actual == null -> "ФАКТИЧЕСКОЕ СОСТОЯНИЕ: НЕТ ДАННЫХ"
+            else -> "ФАКТИЧЕСКОЕ СОСТОЯНИЕ: ${if (actual) "ВКЛ" else "ВЫКЛ"}"
+        }
+        parent.addView(TextView(this).apply {
+            text = if (fault.isNullOrBlank()) line else "$line\nАВАРИЯ: $fault"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (fault.isNullOrBlank()) 0xFF9FA6B2.toInt() else 0xFFFF6B6B.toInt())
+            setPadding(0, dp(4), 0, 0)
+        })
+    }
+
+    private fun refreshLampStatuses() {
+        if (lamps.isEmpty()) return
+        runNetwork("Чтение состояний светильников") {
+            val requests = lamps.map { lamp ->
+                val id = nextTx()
+                Triple(lamp, id, Dlc02Protocol.readStatus(id, lamp.protocolAddress()))
+            }
+            val results = ModbusTcp(store.host(), store.port()).exchangeSequence(requests.map { it.third })
+            val output = mutableListOf<String>()
+            requests.forEachIndexed { index, item ->
+                val response = results.getOrNull(index)?.response
+                if (response == null) {
+                    output.add("${item.first.label}: статус не получен: ${results.getOrNull(index)?.error ?: "нет ответа"}")
+                } else {
+                    try {
+                        val status = Dlc02Protocol.parseStatus(response, item.second, item.first.protocolAddress())
+                        recordLampStatus(item.first, status)
+                        val faultText = buildList {
+                            if (status.driverFault) add("неисправность драйвера")
+                            if (status.lampFault) add("неисправность лампы")
+                        }.joinToString(", ").ifBlank { "нет" }
+                        output.add("${item.first.label}: ${if (status.on) "ВКЛ" else "ВЫКЛ"}; аварии: $faultText")
+                    } catch (e: Exception) {
+                        output.add("${item.first.label}: ошибка разбора статуса: ${e.message}")
+                    }
+                }
+            }
+            output.joinToString("\n")
         }
     }
 
