@@ -216,14 +216,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val destinations = listOf(
-            "Пульт" to "home",
+            "Свет" to "home",
             "Медиацентр" to "mediaCenter",
             "Проектор" to "projector",
             "Настройки" to "service"
         )
         destinations.forEach { (caption, target) ->
             val selected = when (target) {
-                "service" -> currentScreen in setOf("service", "serviceSubmenu", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings")
+                "service" -> currentScreen in setOf("service", "serviceSubmenu", "network", "connection", "configuration", "lamps", "groups", "scenes", "relays", "journal", "diagnostics", "mediaCenterSettings", "projectorSettings")
                 else -> currentScreen == target
             }
             val tab = Button(this).apply {
@@ -328,7 +328,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         currentScreen = "home"
-        val page = baseScreen("ПУЛЬТ")
+        val page = baseScreen("СВЕТ")
         val workspace = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -578,7 +578,7 @@ class MainActivity : Activity() {
             screen = "mediaCenterSettings",
             title = "НАСТРОЙКА МЕДИАЦЕНТРА",
             message = "Параметры подключения будут добавлены после согласования.",
-            backToSettings = true
+            backToNetwork = true
         )
     }
 
@@ -587,19 +587,19 @@ class MainActivity : Activity() {
             screen = "projectorSettings",
             title = "НАСТРОЙКА ПРОЕКТОРА",
             message = "Параметры подключения будут добавлены после согласования.",
-            backToSettings = true
+            backToNetwork = true
         )
     }
 
-    private fun showDevicePlaceholder(screen: String, title: String, message: String, backToSettings: Boolean) {
+    private fun showDevicePlaceholder(screen: String, title: String, message: String, backToNetwork: Boolean) {
         currentScreen = screen
         val page = baseScreen(title, true)
         val content = addScroll(page)
         card(content) { block ->
             section(block, title)
             label(block, message, 16f)
-            if (backToSettings) {
-                block.addView(actionButton("НАЗАД К НАСТРОЙКАМ") { showServiceMenu() },
+            if (backToNetwork) {
+                block.addView(actionButton("НАЗАД К СЕТИ") { showNetworkMenu() },
                     LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
             }
         }
@@ -614,13 +614,11 @@ class MainActivity : Activity() {
             section(block, "Сервисные функции")
             val tools = listOf(
                 "Сервисное меню" to { requestServiceAccess() },
-                "Подключение" to { showConnection() },
+                "Сеть" to { showNetworkMenu() },
                 "Светильники" to { showLampTable() },
                 "Реле" to { showRelays() },
                 "Группы" to { showGroupTable() },
-                "Сцены" to { showScenes() },
-                "Медиацентр — настройка" to { showMediaCenterSettings() },
-                "Проектор — настройка" to { showProjectorSettings() }
+                "Сцены" to { showScenes() }
             )
             tools.forEach { (caption, action) ->
                 block.addView(actionButton(caption.uppercase()) { action() },
@@ -629,7 +627,7 @@ class MainActivity : Activity() {
         }
 
         card(content) { block ->
-            section(block, "Подключение")
+            section(block, "Свет")
             settingRow(block, "IP-адрес", store.host())
             settingRow(block, "Порт", store.port().toString())
             settingRow(block, "Адрес устройства", "255")
@@ -670,6 +668,24 @@ class MainActivity : Activity() {
             getSharedPreferences("dali_settings", MODE_PRIVATE).edit().putBoolean("restore_states", restoreEnabled).apply()
             toast("Настройки сохранены.")
         }, LinearLayout.LayoutParams((screenWidthDp * 0.30f).toInt(), dp(54)).apply { topMargin = dp(10) })
+    }
+
+    private fun showNetworkMenu() {
+        currentScreen = "network"
+        val page = baseScreen("СЕТЬ", true)
+        val content = addScroll(page)
+        card(content) { block ->
+            section(block, "Сетевые устройства")
+            val tools = listOf(
+                "Свет" to { showConnection() },
+                "Медиацентр" to { showMediaCenterSettings() },
+                "Проектор" to { showProjectorSettings() }
+            )
+            tools.forEach { (caption, action) ->
+                block.addView(actionButton(caption.uppercase()) { action() },
+                    LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+            }
+        }
     }
 
     private fun showProtectedServiceMenu() {
@@ -757,7 +773,7 @@ class MainActivity : Activity() {
 
     private fun showConnection() {
         currentScreen = "connection"
-        val page = baseScreen("ПОДКЛЮЧЕНИЕ", true)
+        val page = baseScreen("СВЕТ", true)
         val content = addScroll(page)
         label(content, "IP-адрес контроллера")
         val host = EditText(this).apply {
@@ -1784,7 +1800,9 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         when (currentScreen) {
-            "connection", "lamps", "groups", "scenes", "relays", "mediaCenterSettings", "projectorSettings" -> showServiceMenu()
+            "connection", "mediaCenterSettings", "projectorSettings" -> showNetworkMenu()
+            "network" -> showServiceMenu()
+            "lamps", "groups", "scenes", "relays" -> showServiceMenu()
             "configuration", "journal", "diagnostics" -> showProtectedServiceMenu()
             "serviceSubmenu" -> showServiceMenu()
             "service" -> showHome()
