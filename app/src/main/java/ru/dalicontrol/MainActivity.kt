@@ -169,34 +169,45 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(12), dp(18), dp(10))
             setBackgroundColor(0xFF171920.toInt())
         }
-        val topInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        fun statusLine() {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val status = TextView(this).apply {
+                text = connectionStatusSpannable()
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(2), dp(4), 0, dp(4))
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            connectionStatusText = status
+            row.addView(status, LinearLayout.LayoutParams(0, dp(30), 1f))
+
             val wifi = WifiStatusView().apply { contentDescription = "Состояние Wi-Fi" }
             wifiStatusView = wifi
-            addView(wifi, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(8) })
+            row.addView(wifi, LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(8)
+            })
+
             val clock = TextView(this@MainActivity).apply {
                 text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                textSize = 19f
+                textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(0xFFD8DBE2.toInt())
                 gravity = Gravity.CENTER_VERTICAL
             }
             clockText = clock
-            addView(clock, LinearLayout.LayoutParams(-2, dp(30)))
-        }
-        root.addView(topInfo, LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(5) })
-        mainHandler.removeCallbacks(topInfoRunnable)
-        mainHandler.post(topInfoRunnable)
-        fun statusLine() {
-            val status = TextView(this).apply {
-                text = connectionStatusSpannable()
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(2), dp(4), 0, dp(8))
-            }
-            connectionStatusText = status
-            root.addView(status)
+            row.addView(clock, LinearLayout.LayoutParams(-2, dp(30)))
+
+            root.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply {
+                bottomMargin = dp(5)
+            })
+            mainHandler.removeCallbacks(topInfoRunnable)
+            mainHandler.post(topInfoRunnable)
         }
         if (currentScreen == "home") statusLine()
         val tabs = LinearLayout(this).apply {
