@@ -34,7 +34,8 @@ data class SceneConfig(
     // Group ID -> level: 0=OFF, 25/50/75=brightness presets, 100=ON.
     val groupLevels: Map<String, Int> = emptyMap(),
     // Missing relay index means this scene does not control that relay.
-    val relayStates: Map<Int, Boolean> = emptyMap()
+    val relayStates: Map<Int, Boolean> = emptyMap(),
+    val showOnHome: Boolean = false
 )
 
 data class ImportedAppConfig(
@@ -125,7 +126,7 @@ class AppConfigStore(context: Context) {
                     val index = key.toIntOrNull() ?: continue
                     if (index in 1..4) relayStates[index] = relayStatesJson.optBoolean(key, false)
                 }
-                SceneConfig(item.getString("id"), item.getString("name"), levels, relayStates)
+                SceneConfig(item.getString("id"), item.getString("name"), levels, relayStates, item.optBoolean("showOnHome", false))
             }
         } catch (_: Exception) {
             mutableListOf()
@@ -169,6 +170,7 @@ class AppConfigStore(context: Context) {
             sceneArray.put(JSONObject().apply {
                 put("id", scene.id)
                 put("name", scene.name)
+                put("showOnHome", scene.showOnHome)
                 put("groupLevels", JSONObject().apply {
                     scene.groupLevels.forEach { (groupId, level) -> put(groupId, level) }
                 })
@@ -233,6 +235,7 @@ class AppConfigStore(context: Context) {
             sceneArray.put(JSONObject().apply {
                 put("id", scene.id)
                 put("name", scene.name)
+                put("showOnHome", scene.showOnHome)
                 put("groupLevels", JSONObject().apply {
                     scene.groupLevels.forEach { (groupId, level) -> put(groupId, level) }
                 })
@@ -333,7 +336,7 @@ class AppConfigStore(context: Context) {
                     require(index != null && index in 1..4) { "Некорректный номер реле в сцене $name." }
                     relayStates[index] = relayStatesJson.getBoolean(key)
                 }
-                importedScenes.add(SceneConfig(id, name, levels, relayStates))
+                importedScenes.add(SceneConfig(id, name, levels, relayStates, item.optBoolean("showOnHome", false)))
             }
         }
         return ImportedAppConfig(host, port, normalizedLamps, importedGroups, normalizedRelays, importedScenes)
