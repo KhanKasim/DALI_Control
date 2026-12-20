@@ -871,70 +871,119 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    private fun activateScene(scene: SceneConfig, switchOffOtherScenes: Boolean = true) {
-        if (scene.groupLevels.isEmpty()) { toast("В сцене не назначены группы."); return }
-        val targetLevels = scene.groupLevels.toMutableMap()
-        if (switchOffOtherScenes) {
-            scenes.filter { it.id != scene.id }.flatMap { it.groupLevels.keys }.distinct().forEach { groupId ->
-                if (groupId !in targetLevels) targetLevels[groupId] = 0
-            }
+    private fun activateScene(scene: SceneConfig) {
+        if (scene.groupLevels.isEmpty() && scene.relayStates.isEmpty()) {
+            toast("В сцене не назначены группы или реле.")
+            return
         }
-        val selectedGroups = groups.filter { it.id in targetLevels.keys }
-        if (selectedGroups.isEmpty()) { toast("В сцене нет назначенных групп."); return }
-        activeSceneId = scene.id
-        runNetwork("Включение сцены «${scene.name}»", onComplete = { refreshHomeIfVisible(); if (currentScreen == "scenes") showScenes() }) {
-            val requests = mutableListOf<ByteArray>()
-            data class Pending(val lamp: LampConfig, val writeId: Int, val statusId: Int, val write: ByteArray, val status: ByteArray)
-            val pending = mutableListOf<Pending>()
-            selectedGroups.forEach { group ->
-                val level = targetLevels[group.id] ?: return@forEach
-                lamps.filter { it.key in group.lampKeys }
-                    .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
-                    .forEach { lamp ->
-                        lampLevels[lamp.key] = level
-                        val writeId = nextTx()
-                        val statusId = nextTx()
-                        val write = when (level) {
-                            0 -> Dlc02Protocol.setLamp(writeId, lamp.protocolAddress(), false)
-                            100 -> Dlc02Protocol.setLamp(writeId, lamp.protocolAddress(), true)
-                            else -> Dlc02Protocol.setBrightness(writeId, lamp.protocolAddress(), level)
-                        }
-                        val status = Dlc02Protocol.readStatus(statusId, lamp.protocolAddress())
-                        pending.add(Pending(lamp, writeId, statusId, write, status))
-                        requests.add(write); requests.add(status)
-                    }
-            }
-            val exchanges = ModbusTcp(store.host(), store.port()).exchangeSequence(requests)
-            val output = mutableListOf<String>()
-            val updates = mutableMapOf<String, Boolean>()
-            pending.forEachIndexed { index, item ->
-                val writeResult = exchanges.getOrNull(index * 2)
-                val statusResult = exchanges.getOrNull(index * 2 + 1)
-                val reply = writeResult?.response
-                if (reply == null) output.add("${item.lamp.label}: ошибка команды: ${writeResult?.error ?: "нет ответа"}")
-                else {
-                    val diagnosis = diagnoseFc16Reply(reply, item.writeId)
-                    var line = "${item.lamp.label}: $diagnosis"
-                    if (diagnosis.startsWith("ПОДТВЕРЖДЕНО") && statusResult?.response != null) {
-                        try {
-                            val status = Dlc02Protocol.parseStatus(statusResult.response, item.statusId, item.lamp.protocolAddress())
-                            updates[item.lamp.key] = status.on
-                            line += "; ${if (status.on) "ВКЛ" else "ВЫКЛ"}"
-                        } catch (e: Exception) { line += "; ошибка статуса: ${e.message}" }
-                    }
-                    output.add(line)
+        val selectedGroups = groups.filter { it.id in scene.groupLevels.keys }
+        if (scene.groupLevels.keys.any { id -> selectedGroups.none { it.id == id } }) {
+            toast("В сцене есть ссылка на отсутствующую группу.")
+            return
+        }
+        val targetLevels = mutableMapOf<String, Int>()
+        selectedGroups.forEach { group ->
+            val level = scene.groupLevels[group.id] ?: return@forEach
+            group.lampKeys.forEach { key ->
+                val previous = targetLevels.putIfAbsent(key, level)
+                if (previous != null && previous != level) {
+                    val lamp = lamps.firstOrNull { it.key == key }
+                    toast("Конфликт уровней для " + (lamp?.label ?: key) + " в группах сцены.")
+                    return
                 }
             }
-            runOnUiThread { statuses.putAll(updates); refreshHomeIfVisible() }
-            output.joinToString("\n")
         }
-    }
-
-    private fun deactivateScene(scene: SceneConfig) {
-        if (scene.groupLevels.isEmpty()) { activeSceneId = null; showScenes(); return }
-        val offScene = scene.copy(groupLevels = scene.groupLevels.keys.associateWith { 0 })
-        activateScene(offScene, switchOffOtherScenes = false)
-        activeSceneId = null
+        activeSceneId = scene.id
+        runNetwork("Включение сцены «" + scene.name + "»", onComplete = {
+            refreshHomeIfVisible()
+            if (currentScreen == "scenes") showScenes()
+        }) {
+            val client = ModbusTcp(store.host(), store.port())
+            val output = mutableListOf<String>()
+            val allLamps = lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
+            // Phase 1: turn every configured lamp off before applying the scene.
+            val offRequests = allLamps.map { lamp ->
+                val id = nextTx()
+                id to Dlc02Protocol.setLamp(id, lamp.protocolAddress(), false)
+            }
+            val offResults = client.exchangeSequence(offRequests.map { it.second })
+            var offFailed = false
+            offRequests.forEachIndexed { index, pair ->
+                val result = offResults.getOrNull(index)
+                val reply = result?.response
+                val diagnosis = if (reply == null) "ОШИБКА: " + (result?.error ?: "нет ответа")
+                    else diagnoseFc16Reply(reply, pair.first)
+                output.add(allLamps[index].label + " → ВЫКЛ: " + diagnosis)
+                if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) offFailed = true
+            }
+            if (offFailed) {
+                "Отключение всех светильников не подтверждено. Схема сцены не применялась.\n" + output.joinToString("\n")
+            } else {
+                // Phase 2: apply levels only to lamps explicitly included through scene groups.
+                val targetLamps = targetLevels.keys.mapNotNull { key -> lamps.firstOrNull { it.key == key } }
+                    .sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address })
+                val sceneCommands = targetLamps.mapNotNull { lamp ->
+                    val level = targetLevels[lamp.key] ?: return@mapNotNull null
+                    lampLevels[lamp.key] = level
+                    val id = nextTx()
+                    val request = when (level) {
+                        0 -> Dlc02Protocol.setLamp(id, lamp.protocolAddress(), false)
+                        100 -> Dlc02Protocol.setLamp(id, lamp.protocolAddress(), true)
+                        else -> Dlc02Protocol.setBrightness(id, lamp.protocolAddress(), level)
+                    }
+                    Triple(lamp, id, request)
+                }
+                val sceneResults = client.exchangeSequence(sceneCommands.map { it.third })
+                var sceneFailed = false
+                sceneCommands.forEachIndexed { index, command ->
+                    val result = sceneResults.getOrNull(index)
+                    val reply = result?.response
+                    val diagnosis = if (reply == null) "ОШИБКА: " + (result?.error ?: "нет ответа")
+                        else diagnoseFc16Reply(reply, command.second)
+                    output.add(command.first.label + " → " + levelLabel(targetLevels[command.first.key] ?: 0) + ": " + diagnosis)
+                    if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) sceneFailed = true
+                }
+                if (sceneFailed) {
+                    "Все светильники выключены, но не все команды схемы сцены подтверждены. Реле не переключались.\n" + output.joinToString("\n")
+                } else {
+                    // Phase 3: modify only relays assigned in this scene; preserve all others.
+                    val relayAssignments = scene.relayStates.filterKeys { it in 1..4 }
+                    if (relayAssignments.isNotEmpty()) {
+                        val readId = nextTx()
+                        val readRequest = Dlc02Protocol.readRelays(readId)
+                        val readReply = client.exchange(readRequest)
+                        val relayStates = Dlc02Protocol.parseRelays(readReply, readId).states.toMutableList()
+                        relayAssignments.forEach { (index, state) -> relayStates[index - 1] = state }
+                        val writeId = nextTx()
+                        val writeRequest = Dlc02Protocol.setRelays(writeId, relayStates)
+                        val writeReply = client.exchange(writeRequest)
+                        val diagnosis = diagnoseFc16Reply(writeReply, writeId, 0xA7F9)
+                        if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
+                            output.add("Реле: " + diagnosis)
+                        } else {
+                            val verifyId = nextTx()
+                            val verifyRequest = Dlc02Protocol.readRelays(verifyId)
+                            val verifyReply = client.exchange(verifyRequest)
+                            val actual = Dlc02Protocol.parseRelays(verifyReply, verifyId).states
+                            runOnUiThread {
+                                actual.forEachIndexed { i, value -> relayStatuses[i + 1] = value }
+                                if (currentScreen == "home") showHome()
+                                if (currentScreen == "relays") showRelays()
+                            }
+                            relayAssignments.forEach { (index, expected) ->
+                                output.add("K" + index + ": ожидалось " + (if (expected) "ВКЛ" else "ВЫКЛ") +
+                                    ", получено " + (if (actual[index - 1]) "ВКЛ" else "ВЫКЛ"))
+                            }
+                        }
+                    }
+                    statuses.putAll(targetLamps.associate { lamp ->
+                        val level = targetLevels[lamp.key] ?: 0
+                        lamp.key to (level > 0)
+                    })
+                    "Сцена «" + scene.name + "»: светильники выключены, схема применена.\n" + output.joinToString("\n")
+                }
+            }
+        }
     }
 
     private fun showRelays() {
