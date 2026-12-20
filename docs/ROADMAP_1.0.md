@@ -11,13 +11,14 @@ Release branch: release/1.0-redesign
 - Target: 11-inch Android tablet in landscape orientation.
 
 ## Navigation
-Six top-level sections:
+Approved revised top-level navigation:
 1. Пульт
-2. Группы
-3. Светильники
-4. Реле
-5. Сцены
-6. Настройки
+2. Реле
+3. Медиацентр
+4. Проектор
+5. Настройки
+
+Группы, Светильники, and Сцены are managed from the Настройки service menu and are not top-level tabs. Scenes selected for the Пульт are displayed as tiles directly below the ВСЕ tile.
 
 ## Backlog review
 
@@ -27,7 +28,7 @@ Six top-level sections:
 | CHANGE-002 | Landscape-only orientation. | Implemented: Activity is locked to landscape. |
 | CHANGE-003 | Back buttons in service sections return to the service menu without asking for the password again. | Preserved: Android Back from Connection, Configuration, Journal, and Diagnostics returns to Настройки without repeating password authentication; the tablet also has persistent navigation. |
 | CHANGE-004 | Show selected individual luminaires on the home screen. | Superseded by a dedicated Светильники screen. The exact Пульт content follows the approved interface specification. |
-| CHANGE-005 | Move group and scene setup into the service menu. | Superseded: Группы and Сцены are independent top-level sections. |
+| CHANGE-005 | Move group and scene setup into the service menu. | Re-approved in the revised navigation: Группы, Светильники, and Сцены are accessible from Настройки, not top-level tabs. |
 | CHANGE-006 | Home screen contains Lights/Groups/Scenes control and launch areas. | Superseded by the new six-section architecture and redesigned Пульт. |
 
 Superseded items are retained for history and are not deleted from the backlog.
@@ -38,10 +39,12 @@ Superseded items are retained for history and are not deleted from the backlog.
 |---|---|---|---|
 | TECH-001 | Use one TCP session for manual individual-lamp commands. | In manual individual-lamp control, send the write command and read/verify the resulting lamp status sequentially over one TCP connection, following the successful single-session approach used for relay K1. Preserve the existing Modbus request format, register addresses, status decoding, and scene activation logic. | Approved; queued for a future build. Do not start a build until separately requested. |
 | UI-001 | Correct the Journal screen layout. | Keep the controller/Wi-Fi/clock status row in its normal fixed position above tab navigation; do not move or duplicate it inside the Journal page. Give the journal text area all available vertical space between the action buttons and the bottom boundary, with an explicit full-width layout and independent scrolling. Preserve text selection and copy functionality. Review the result on the 11-inch landscape tablet. | Approved; queued for a future version. Do not implement or build until separately requested. |
+| UI-002 | Revise top-level navigation and add media-device tabs. | Top-level tabs: Пульт, Реле, Медиацентр, Проектор, Настройки. Remove Группы, Светильники, and Сцены from top-level navigation; keep their management screens accessible from the Настройки service menu. Add Медиацентр and Проектор tabs. Add separate Настройки service-menu entries for configuring each device connection. The exact connection fields and embedded-interface behavior are to be finalized before implementation. | Approved; queued for a future version. Do not implement or build until separately requested. |
+| UI-003 | Allow selected scenes to appear on Пульт. | Add a «Показывать на пульте» checkbox to the scene editor. When enabled, show that scene as a tile directly below the ВСЕ tile on Пульт; when disabled, keep the scene available in scene management but hide it from Пульт. Persist the setting through configuration save, import, and export. | Approved; queued for a future version. Do not implement or build until separately requested. |
 
 ## Implementation stages
-1. Port the approved interface specification v2.0 and six screen layouts.
-2. Complete navigation and all six screens.
+1. Port the approved interface specification v2.0 and revised navigation.
+2. Complete navigation and all five top-level sections.
 3. Preserve existing control and configuration logic.
 4. Review layout on tablet-sized landscape displays.
 5. Build with GitHub Actions; verify APK archive integrity.
