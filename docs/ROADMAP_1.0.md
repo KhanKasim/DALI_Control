@@ -65,3 +65,6 @@ Superseded items are retained for history and are not deleted from the backlog.
 - UI-001 and TECH-001 source changes are committed on this branch for 1.0.14; tablet and hardware verification remain pending.
 - Home screen title is ПУЛЬТ; duplicate gear button removed.
 - No claim of hardware or physical-tablet validation until user testing.
+
+
+Release note: version 1.0.15 (versionCode 30) contains the agreed UI-004 and UI-005 navigation changes. APK build is being triggered for verification.
