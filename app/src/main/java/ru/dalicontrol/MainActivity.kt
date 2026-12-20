@@ -1210,7 +1210,7 @@ class MainActivity : Activity() {
                 val writeReply = exchange(writeRequest)
                 val diagnosis = diagnoseFc16Reply(writeReply, writeId, 0xA7F9)
                 if (!diagnosis.startsWith("ПОДТВЕРЖДЕНО")) {
-                    "$diagnosis\\nRead REQ: ${readRequest.toHex()}\\nRead RESP: ${readReply.toHex()}\\nWrite REQ: ${writeRequest.toHex()}\\nWrite RESP: ${writeReply.toHex()}"
+                    "$diagnosis\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}"
                 } else {
                     val statusId = nextTx()
                     val statusRequest = Dlc02Protocol.readRelays(statusId)
@@ -1227,7 +1227,7 @@ class MainActivity : Activity() {
                     } else {
                         "НЕ ВЫПОЛНЕНО: контроллер подтвердил запись, но статус реле не изменился. Ожидалось ${if (on) "ВКЛ" else "ВЫКЛ"}."
                     }
-                    "K$index: ${if (actualState) "ВКЛ" else "ВЫКЛ"}; $diagnosis; $verification\\nRead REQ: ${readRequest.toHex()}\\nRead RESP: ${readReply.toHex()}\\nWrite REQ: ${writeRequest.toHex()}\\nWrite RESP: ${writeReply.toHex()}\\nVerify REQ: ${statusRequest.toHex()}\\nVerify RESP: ${statusReply.toHex()}"
+                    "K$index: ${if (actualState) "ВКЛ" else "ВЫКЛ"}; $diagnosis; $verification\nRead REQ: ${readRequest.toHex()}\nRead RESP: ${readReply.toHex()}\nWrite REQ: ${writeRequest.toHex()}\nWrite RESP: ${writeReply.toHex()}\nVerify REQ: ${statusRequest.toHex()}\nVerify RESP: ${statusReply.toHex()}"
                 }
             }
         }
