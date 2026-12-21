@@ -94,12 +94,12 @@ class MainActivity : Activity() {
         fun setConnected(value: Boolean) { if (connected != value) { connected = value; invalidate() } }
         override fun onDraw(canvas: android.graphics.Canvas) {
             super.onDraw(canvas)
-            paint.color = if (connected) 0xFF63C78A.toInt() else 0xFF777D87.toInt()
+            paint.color = 0xFFD8DBE2.toInt()
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat()
             paint.strokeCap = Paint.Cap.ROUND
             val cx = width / 2f
-            val cy = height * 0.78f
+            val cy = height * 0.62f
             val r = minOf(width, height) * 0.40f
             val path = Path().apply {
                 moveTo(cx - r, cy - r * 0.42f); quadTo(cx, cy - r * 1.28f, cx + r, cy - r * 0.42f)
@@ -138,15 +138,11 @@ class MainActivity : Activity() {
             if (level >= 0) {
                 val inset = dp(2).toFloat()
                 val fillRight = body.left + inset + (body.width() - inset * 2f) * level / 100f
-                paint.color = when {
-                    level <= 15 -> 0xFFFF6B6B.toInt()
-                    charging -> 0xFF63C78A.toInt()
-                    else -> 0xFFD8DBE2.toInt()
-                }
+                paint.color = 0xFFD8DBE2.toInt()
                 canvas.drawRoundRect(RectF(body.left + inset, body.top + inset, fillRight.coerceAtLeast(body.left + inset), body.bottom - inset), dp(1).toFloat(), dp(1).toFloat(), paint)
             }
             if (charging) {
-                paint.color = 0xFFF5A93C.toInt()
+                paint.color = 0xFFD8DBE2.toInt()
                 val bolt = Path().apply {
                     moveTo(w * 0.56f, h * 0.27f)
                     lineTo(w * 0.39f, h * 0.53f)
@@ -297,14 +293,14 @@ class MainActivity : Activity() {
 
             val wifi = WifiStatusView().apply { contentDescription = "Состояние Wi-Fi" }
             wifiStatusView = wifi
-            row.addView(wifi, LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+            row.addView(wifi, LinearLayout.LayoutParams(dp(24), dp(30)).apply {
                 leftMargin = dp(10)
                 rightMargin = dp(8)
             })
 
             val battery = BatteryStatusView()
             batteryStatusView = battery
-            row.addView(battery, LinearLayout.LayoutParams(dp(24), dp(22)).apply {
+            row.addView(battery, LinearLayout.LayoutParams(dp(24), dp(30)).apply {
                 leftMargin = dp(8)
                 rightMargin = dp(8)
             })
