@@ -450,7 +450,7 @@ class MainActivity : Activity() {
             }
         }
         scenes.filter { it.showOnHome }.forEach { scene ->
-            card(zone1, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
+            card(zone1, fixedHeight = true, fixedHeightDp = cellHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
                 block.addView(
                     stateButton(scene.name, activeSceneId == scene.id, fontSize = 13f) { activateScene(scene) },
                     LinearLayout.LayoutParams(-1, dp(42))
