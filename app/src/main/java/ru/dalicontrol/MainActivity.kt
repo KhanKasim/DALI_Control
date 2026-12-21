@@ -561,7 +561,7 @@ class MainActivity : Activity() {
         zone3.addView(rightColumns)
         relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
             card(relayColumn, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
-                label(block, relayDisplayName(relay), 15f)
+                label(block, relayDisplayName(relay), 18f)
                 val state = relayStatuses[relay.index]
                 val offButton = stateButton("ВЫКЛ", state == false, 0xFFF5A93C.toInt()) { setRelay(relay.index, false) }
                 val onButton = stateButton("ВКЛ", state == true, 0xFFF5A93C.toInt()) { setRelay(relay.index, true) }
