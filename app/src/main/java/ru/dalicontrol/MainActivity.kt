@@ -374,15 +374,15 @@ class MainActivity : Activity() {
         return root
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, bottomMarginDp: Int = if (fixedHeight) 8 else 12, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, bottomMarginDp: Int = if (fixedHeight) 8 else 12, backgroundColor: Int = 0xFF242830.toInt(), borderColor: Int = 0xFF3E4450.toInt(), content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(verticalPaddingDp), dp(18), dp(verticalPaddingDp))
             if (minHeightDp > 0) minimumHeight = dp(minHeightDp)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF242830.toInt())
+                setColor(backgroundColor)
                 cornerRadius = dp(16).toFloat()
-                setStroke(1, 0xFF3E4450.toInt())
+                setStroke(1, borderColor)
             }
         }
         content(block)
@@ -507,7 +507,7 @@ class MainActivity : Activity() {
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
         workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 2f))
 
-        card(zone1, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
+        card(zone1, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt()) { block ->
             label(block, "ВСЕ", 20f)
             val allLevel = lamps.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
             addVerticalDimmingControls(block, allLevel) { level ->
@@ -526,7 +526,7 @@ class MainActivity : Activity() {
             })
         }
         scenes.filter { it.showOnHome }.forEach { scene ->
-            card(zone1, fixedHeight = true, fixedHeightDp = cellHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
+            card(zone1, fixedHeight = true, fixedHeightDp = cellHeight, verticalPaddingDp = 4, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt()) { block ->
                 block.gravity = Gravity.CENTER_VERTICAL
                 block.addView(
                     stateButton(scene.name, activeSceneId == scene.id, fontSize = 13f) { activateScene(scene) },
@@ -544,7 +544,7 @@ class MainActivity : Activity() {
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
-            card(target, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
+            card(target, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt()) { block ->
                 label(block, group.name, 18f)
                 val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
                 addVerticalDimmingControls(block, selectedLevel) { level ->
@@ -562,7 +562,7 @@ class MainActivity : Activity() {
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
-            card(relayColumn, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
+            card(relayColumn, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 3, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt()) { block ->
                 label(block, relayDisplayName(relay), 18f)
                 val state = relayStatuses[relay.index]
                 val offButton = stateButton("ВЫКЛ", state == false, 0xFFF5A93C.toInt()) { setRelay(relay.index, false) }
@@ -588,7 +588,7 @@ class MainActivity : Activity() {
             }
         }
         lamps.filter { it.showOnHome }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            card(lampColumn, fixedHeight = true, fixedHeightDp = cellHeight - 4, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
+            card(lampColumn, fixedHeight = true, fixedHeightDp = cellHeight - 4, verticalPaddingDp = 3, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt()) { block ->
                 label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
                     lampLevels[lamp.key] = level
