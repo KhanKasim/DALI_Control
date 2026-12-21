@@ -305,7 +305,7 @@ class MainActivity : Activity() {
         return root
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, bottomMarginDp: Int = if (fixedHeight) 8 else 12, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(verticalPaddingDp), dp(18), dp(verticalPaddingDp))
@@ -317,7 +317,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(fixedHeightDp) else -2).apply { bottomMargin = dp(if (fixedHeight) 8 else 12) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(fixedHeightDp) else -2).apply { bottomMargin = dp(bottomMarginDp) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -372,6 +372,14 @@ class MainActivity : Activity() {
         return ((screenHeightDp - fixedChromeDp) / 6).coerceAtLeast(82)
     }
 
+    // One base cell for the 5x8 home grid; the three zones use 1, 2 and 2 columns.
+    private fun homeGridCellHeightDp(): Int {
+        val density = resources.displayMetrics.density
+        val screenHeightDp = (resources.displayMetrics.heightPixels / density).toInt()
+        // Root padding, status line, tabs and workspace top inset.
+        return ((screenHeightDp - 125) / 8).coerceAtLeast(42)
+    }
+
     private fun section(parent: LinearLayout, text: String) {
         parent.addView(TextView(this).apply {
             this.text = text
@@ -412,6 +420,8 @@ class MainActivity : Activity() {
     private fun showHome() {
         currentScreen = "home"
         val page = baseScreen("СВЕТ")
+        val cellHeight = homeGridCellHeightDp()
+        val doubleTileHeight = cellHeight * 2 - 4
         val workspace = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -421,13 +431,13 @@ class MainActivity : Activity() {
         val zone1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, dp(12), 0) }
         val zone2 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0) }
         val zone3 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
-        workspace.addView(zone1, LinearLayout.LayoutParams(0, -1, 0.19f))
+        workspace.addView(zone1, LinearLayout.LayoutParams(0, -1, 1f))
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
-        workspace.addView(zone2, LinearLayout.LayoutParams(0, -1, 0.40f))
+        workspace.addView(zone2, LinearLayout.LayoutParams(0, -1, 2f))
         workspace.addView(dashedDivider(), LinearLayout.LayoutParams(dp(2), -1))
-        workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 0.40f))
+        workspace.addView(zone3, LinearLayout.LayoutParams(0, -1, 2f))
 
-        card(zone1, minHeightDp = 172, verticalPaddingDp = 8) { block ->
+        card(zone1, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
             label(block, "ВСЕ", 20f)
             val allLevel = lamps.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
             addVerticalDimmingControls(block, allLevel) { level ->
@@ -440,7 +450,7 @@ class MainActivity : Activity() {
             }
         }
         scenes.filter { it.showOnHome }.forEach { scene ->
-            card(zone1, minHeightDp = 58, verticalPaddingDp = 6) { block ->
+            card(zone1, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
                 block.addView(
                     stateButton(scene.name, activeSceneId == scene.id, fontSize = 13f) { activateScene(scene) },
                     LinearLayout.LayoutParams(-1, dp(42))
@@ -457,7 +467,7 @@ class MainActivity : Activity() {
         visibleGroups.forEachIndexed { index, group ->
             val target = if (index % 2 == 0) leftGroups else rightGroups
             val members = lamps.filter { it.key in group.lampKeys }
-            card(target, minHeightDp = 172, verticalPaddingDp = 8) { block ->
+            card(target, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
                 label(block, group.name, 18f)
                 val selectedLevel = members.mapNotNull { lampLevels[it.key] }.distinct().singleOrNull()
                 addVerticalDimmingControls(block, selectedLevel) { level ->
@@ -475,7 +485,7 @@ class MainActivity : Activity() {
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
-            card(relayColumn, minHeightDp = 82, verticalPaddingDp = 8) { block ->
+            card(relayColumn, fixedHeight = true, fixedHeightDp = cellHeight - 4, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
                 label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -487,14 +497,13 @@ class MainActivity : Activity() {
             }
         }
         lamps.filter { it.showOnHome }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
-            card(lampColumn, minHeightDp = 82, verticalPaddingDp = 8) { block ->
+            card(lampColumn, fixedHeight = true, fixedHeightDp = cellHeight - 4, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
                 label(block, "Светильник ${lamp.label}", 15f)
                 addCompactDimmingControls(block, lamp) { level ->
                     lampLevels[lamp.key] = level
                     saveRestoreSnapshot()
                     setLampBrightness(lamp, if (level == 0) -1 else level)
                 }
-                addLampStatusLabel(block, lamp)
             }
         }
     }
