@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         fun setConnected(value: Boolean) { if (connected != value) { connected = value; invalidate() } }
         override fun onDraw(canvas: android.graphics.Canvas) {
             super.onDraw(canvas)
-            paint.color = 0xFFD8DBE2.toInt()
+            paint.color = (if (connected) 0xFFF5A93C.toInt() else 0xFFD8DBE2.toInt())
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2).toFloat()
             paint.strokeCap = Paint.Cap.ROUND
@@ -265,7 +265,8 @@ class MainActivity : Activity() {
         }
         val text = SpannableString(prefix + state)
         text.setSpan(ForegroundColorSpan(0xFF949AA3.toInt()), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(ForegroundColorSpan(0xFFF5A93C.toInt()), prefix.length, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val stateColor = if (connectionState == false) 0xFFD8DBE2.toInt() else 0xFFF5A93C.toInt()
+        text.setSpan(ForegroundColorSpan(stateColor), prefix.length, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return text
     }
     private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
