@@ -59,13 +59,26 @@ class MainActivity : Activity() {
     private var connectionStatusText: TextView? = null
     private var clockText: TextView? = null
     private var wifiStatusView: WifiStatusView? = null
+    private var batteryStatusView: BatteryStatusView? = null
 
     private val topInfoRunnable = object : Runnable {
         override fun run() {
             clockText?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             wifiStatusView?.setConnected(isWifiConnected())
+            updateBatteryStatus()
             mainHandler.postDelayed(this, 1_000L)
         }
+    }
+
+    private fun updateBatteryStatus() {
+        val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val status = battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+        val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
+        batteryStatusView?.setBattery(percent, charging)
     }
 
     private fun isWifiConnected(): Boolean {
@@ -96,6 +109,55 @@ class MainActivity : Activity() {
             canvas.drawPath(path, paint)
             paint.style = Paint.Style.FILL
             canvas.drawCircle(cx, cy + r * 0.43f, dp(2).toFloat(), paint)
+        }
+    }
+
+    private inner class BatteryStatusView : View(this@MainActivity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var level = -1
+        private var charging = false
+        fun setBattery(value: Int, isCharging: Boolean) {
+            if (level != value || charging != isCharging) {
+                level = value
+                charging = isCharging
+                contentDescription = if (level >= 0) "Батарея: $level%${if (charging) ", зарядка" else ""}" else "Состояние батареи"
+                invalidate()
+            }
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val body = RectF(w * 0.12f, h * 0.23f, w * 0.83f, h * 0.77f)
+            paint.color = 0xFFD8DBE2.toInt()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1.7f).toFloat()
+            canvas.drawRoundRect(body, dp(2).toFloat(), dp(2).toFloat(), paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawRoundRect(RectF(w * 0.84f, h * 0.39f, w * 0.94f, h * 0.61f), dp(1).toFloat(), dp(1).toFloat(), paint)
+            if (level >= 0) {
+                val inset = dp(2).toFloat()
+                val fillRight = body.left + inset + (body.width() - inset * 2f) * level / 100f
+                paint.color = when {
+                    level <= 15 -> 0xFFFF6B6B.toInt()
+                    charging -> 0xFF63C78A.toInt()
+                    else -> 0xFFD8DBE2.toInt()
+                }
+                canvas.drawRoundRect(RectF(body.left + inset, body.top + inset, fillRight.coerceAtLeast(body.left + inset), body.bottom - inset), dp(1).toFloat(), dp(1).toFloat(), paint)
+            }
+            if (charging) {
+                paint.color = 0xFFF5A93C.toInt()
+                val bolt = Path().apply {
+                    moveTo(w * 0.56f, h * 0.27f)
+                    lineTo(w * 0.39f, h * 0.53f)
+                    lineTo(w * 0.51f, h * 0.53f)
+                    lineTo(w * 0.44f, h * 0.73f)
+                    lineTo(w * 0.65f, h * 0.46f)
+                    lineTo(w * 0.53f, h * 0.46f)
+                    close()
+                }
+                canvas.drawPath(bolt, paint)
+            }
         }
     }
 
@@ -240,6 +302,13 @@ class MainActivity : Activity() {
                 rightMargin = dp(8)
             })
 
+            val battery = BatteryStatusView()
+            batteryStatusView = battery
+            row.addView(battery, LinearLayout.LayoutParams(dp(24), dp(22)).apply {
+                leftMargin = dp(8)
+                rightMargin = dp(8)
+            })
+
             val clock = TextView(this@MainActivity).apply {
                 text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
                 textSize = 15f
@@ -249,6 +318,7 @@ class MainActivity : Activity() {
             }
             clockText = clock
             row.addView(clock, LinearLayout.LayoutParams(-2, dp(30)))
+            updateBatteryStatus()
 
             root.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply {
                 bottomMargin = dp(5)
@@ -400,6 +470,7 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun actionButton(text: String, action: () -> Unit): Button =
         Button(this).apply {
@@ -449,8 +520,15 @@ class MainActivity : Activity() {
                 setAllRelays(level >= 50)
             }
         }
+        if (scenes.any { it.showOnHome }) {
+            zone1.addView(dashedHorizontalDivider(), LinearLayout.LayoutParams(-1, dp(2)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            })
+        }
         scenes.filter { it.showOnHome }.forEach { scene ->
             card(zone1, fixedHeight = true, fixedHeightDp = cellHeight, verticalPaddingDp = 4, bottomMarginDp = 4) { block ->
+                block.gravity = Gravity.CENTER_VERTICAL
                 block.addView(
                     stateButton(scene.name, activeSceneId == scene.id, fontSize = 13f) { activateScene(scene) },
                     LinearLayout.LayoutParams(-1, dp(42))
@@ -505,6 +583,19 @@ class MainActivity : Activity() {
                     setLampBrightness(lamp, if (level == 0) -1 else level)
                 }
             }
+        }
+    }
+
+    private fun dashedHorizontalDivider(): View = object : View(this) {
+        private val paint = android.graphics.Paint(1).apply {
+            color = 0xFF565C66.toInt()
+            strokeWidth = dp(2).toFloat()
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(7).toFloat(), dp(7).toFloat()), 0f)
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val y = height / 2f
+            canvas.drawLine(0f, y, width.toFloat(), y, paint)
         }
     }
 
