@@ -563,12 +563,26 @@ class MainActivity : Activity() {
             card(relayColumn, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
                 label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
+                val offButton = stateButton("ВЫКЛ", state == false, 0xFFF5A93C.toInt()) { setRelay(relay.index, false) }
+                val onButton = stateButton("ВКЛ", state == true, 0xFFF5A93C.toInt()) { setRelay(relay.index, true) }
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(stateButton("ВЫКЛ", state == false, 0xFFF5A93C.toInt()) { setRelay(relay.index, false) },
-                    LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(3) })
-                row.addView(stateButton("ВКЛ", state == true, 0xFFF5A93C.toInt()) { setRelay(relay.index, true) },
-                    LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(3) })
-                block.addView(row)
+                row.addView(offButton, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(3) })
+                row.addView(onButton, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(3) })
+                // Keep the existing button widths, make each button square, and anchor the row at the tile bottom.
+                block.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+                block.addView(row, LinearLayout.LayoutParams(-1, -2))
+                row.post {
+                    val offParams = offButton.layoutParams
+                    val onParams = onButton.layoutParams
+                    val squareHeight = maxOf(offButton.width, onButton.width)
+                    if (squareHeight > 0) {
+                        offParams.height = squareHeight
+                        onParams.height = squareHeight
+                        offButton.layoutParams = offParams
+                        onButton.layoutParams = onParams
+                        row.layoutParams = row.layoutParams.apply { height = squareHeight }
+                    }
+                }
             }
         }
         lamps.filter { it.showOnHome }.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
