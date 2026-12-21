@@ -351,7 +351,9 @@ class MainActivity : Activity() {
                     setStroke(1, if (selected) 0xFFF5A93C.toInt() else 0xFF3E4450.toInt())
                 }
                 minHeight = dp(48)
-                setPadding(dp(8), dp(5), dp(8), dp(5))
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setPadding(dp(8), 0, dp(8), 0)
                 setOnClickListener {
                     when (target) {
                         "home" -> showHome()
