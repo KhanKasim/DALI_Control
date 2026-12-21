@@ -305,7 +305,7 @@ class MainActivity : Activity() {
         return root
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(verticalPaddingDp), dp(18), dp(verticalPaddingDp))
@@ -317,7 +317,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(118) else -2).apply { bottomMargin = dp(if (fixedHeight) 8 else 12) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(fixedHeightDp) else -2).apply { bottomMargin = dp(if (fixedHeight) 8 else 12) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -361,6 +361,15 @@ class MainActivity : Activity() {
         }
         parent.addView(horizontalScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return columns
+    }
+
+    // Height is calculated so six settings tiles fit in the visible vertical area.
+    private fun settingsTileHeightDp(): Int {
+        val density = resources.displayMetrics.density
+        val screenHeightDp = (resources.displayMetrics.heightPixels / density).toInt()
+        // Root padding, status line, top tabs, grid padding and six card bottom margins.
+        val fixedChromeDp = 183
+        return ((screenHeightDp - fixedChromeDp) / 6).coerceAtLeast(82)
     }
 
     private fun section(parent: LinearLayout, text: String) {
@@ -759,6 +768,24 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun compactTileLabel(parent: LinearLayout, text: String, size: Float = 20f) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(0xFFD8DBE2.toInt())
+            setPadding(0, 0, 0, 0)
+        })
+    }
+
+    private fun compactTileContext(parent: LinearLayout, text: String, size: Float = 14f) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(0xFF949AA3.toInt())
+            setPadding(0, 0, 0, 0)
+        })
+    }
+
     private fun relayDisplayName(relay: RelayConfig): String = if (relay.name == "K${relay.index}") "Реле ${relay.index}" else relay.name
 
     private fun styleStateButton(button: Button, active: Boolean) {
@@ -844,16 +871,19 @@ class MainActivity : Activity() {
         currentScreen = "lamps"
         val page = baseScreen("СВЕТИЛЬНИКИ", true) { showAddLampDialog() }
         val columns = addHorizontalGrid(page, lamps.size)
+        val tileHeightDp = settingsTileHeightDp()
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEachIndexed { index, lamp ->
             val content = columns[index / 6]
-            card(content, true, verticalPaddingDp = 4) { block ->
-                label(block, "Светильник ${lamp.label}", 20f)
+            card(content, true, verticalPaddingDp = 2, fixedHeightDp = tileHeightDp) { block ->
+                compactTileLabel(block, "Светильник ${lamp.label}")
                 val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
-                contextLabel(block, "Входит в группы: $memberships", 14f)
+                compactTileContext(block, "Входит в группы: $memberships")
                 val homeCheck = CheckBox(this).apply {
                     text = "На главный"
                     isChecked = lamp.showOnHome
                     setTextColor(0xFFD8DBE2.toInt())
+                    minHeight = dp(36)
+                    setPadding(0, 0, 0, 0)
                     setOnCheckedChangeListener { _, checked ->
                         val index = lamps.indexOfFirst { it.key == lamp.key }
                         if (index >= 0) {
@@ -863,12 +893,6 @@ class MainActivity : Activity() {
                     }
                 }
                 block.addView(homeCheck)
-                addDimmingControls(block, lampLevels[lamp.key]) { level ->
-                    lampLevels[lamp.key] = level
-                    saveRestoreSnapshot()
-                    setLampBrightness(lamp, if (level == 0) -1 else level)
-                }
-                addLampStatusLabel(block, lamp)
                 block.setOnLongClickListener {
                     AlertDialog.Builder(this).setTitle(lamp.label)
                         .setItems(arrayOf("Удалить светильник")) { _, _ -> confirmDeleteLamp(lamp) }.show()
@@ -945,16 +969,19 @@ class MainActivity : Activity() {
         currentScreen = "groups"
         val page = baseScreen("ГРУППЫ", true) { showCreateGroupDialog() }
         val columns = addHorizontalGrid(page, groups.size)
+        val tileHeightDp = settingsTileHeightDp()
         groups.toList().forEachIndexed { index, group ->
             val content = columns[index / 6]
-            card(content, true, verticalPaddingDp = 4) { block ->
-                label(block, group.name, 20f)
+            card(content, true, verticalPaddingDp = 2, fixedHeightDp = tileHeightDp) { block ->
+                compactTileLabel(block, group.name)
                 val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
-                contextLabel(block, "Состав: $members", 14f)
+                compactTileContext(block, "Состав: $members")
                 val homeCheck = CheckBox(this).apply {
                     text = "На главный"
                     isChecked = group.showOnHome
                     setTextColor(0xFFD8DBE2.toInt())
+                    minHeight = dp(36)
+                    setPadding(0, 0, 0, 0)
                     setOnCheckedChangeListener { _, checked ->
                         val index = groups.indexOfFirst { it.id == group.id }
                         if (index >= 0) {
@@ -964,13 +991,7 @@ class MainActivity : Activity() {
                     }
                 }
                 block.addView(homeCheck)
-                block.addView(actionButton("СОСТАВ ГРУППЫ") { showGroupMembersDialog(group) })
-                val level = group.lampKeys.mapNotNull { lampLevels[it] }.distinct().singleOrNull()
-                addDimmingControls(block, level) { percent ->
-                    lamps.filter { it.key in group.lampKeys }.forEach { lampLevels[it.key] = percent }
-                    saveRestoreSnapshot()
-                    setGroupBrightness(group, if (percent == 0) -1 else percent)
-                }
+                // Tap the tile to edit its membership; a separate action button is unnecessary.
                 block.setOnClickListener { showGroupMembersDialog(group) }
                 block.setOnLongClickListener {
                     AlertDialog.Builder(this).setTitle(group.name)
@@ -1274,15 +1295,18 @@ class MainActivity : Activity() {
         currentScreen = "relays"
         val page = baseScreen("РЕЛЕ")
         val columns = addHorizontalGrid(page, relays.size)
+        val tileHeightDp = settingsTileHeightDp()
         relays.sortedBy { it.index }.forEachIndexed { index, relay ->
             val content = columns[index / 6]
-            card(content, true, verticalPaddingDp = 4) { block ->
-                label(block, relay.name, 20f)
-                contextLabel(block, "Нагрузка: —", 14f)
+            card(content, true, verticalPaddingDp = 2, fixedHeightDp = tileHeightDp) { block ->
+                compactTileLabel(block, relay.name)
+                compactTileContext(block, "Нагрузка: —")
                 val homeCheck = CheckBox(this).apply {
                     text = "На главный"
                     isChecked = relay.showOnHome
                     setTextColor(0xFFD8DBE2.toInt())
+                    minHeight = dp(36)
+                    setPadding(0, 0, 0, 0)
                     setOnCheckedChangeListener { _, checked ->
                         val index = relays.indexOfFirst { it.index == relay.index }
                         if (index >= 0) {
@@ -1292,15 +1316,6 @@ class MainActivity : Activity() {
                     }
                 }
                 block.addView(homeCheck)
-                val state = relayStatuses[relay.index]
-                val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                controls.addView(stateButton("ВЫКЛ", state == false) {
-                    setRelay(relay.index, false)
-                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
-                controls.addView(stateButton("ВКЛ", state == true) {
-                    setRelay(relay.index, true)
-                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
-                block.addView(controls)
                 block.setOnLongClickListener {
                     AlertDialog.Builder(this).setTitle(relay.name)
                         .setItems(arrayOf("Переименовать")) { _, _ -> renameRelay(relay) }
