@@ -522,9 +522,27 @@ class MainActivity : Activity() {
     }
 
     private fun addVerticalDimmingControls(parent: LinearLayout, selected: Int? = null, action: (Int) -> Unit) {
-        listOf("ВЫКЛ" to 0, "25%" to 25, "50%" to 50, "75%" to 75, "ВКЛ" to 100).forEach { (caption, level) ->
-            parent.addView(stateButton(caption, selected == level, 0xFFF5A93C.toInt()) { action(level) },
-                LinearLayout.LayoutParams(-1, dp(24)).apply { bottomMargin = dp(2) })
+        val rows = listOf(
+            listOf("ВКЛ" to 100, "ВЫКЛ" to 0),
+            listOf("25%" to 25, "50%" to 50, "75%" to 75)
+        )
+        rows.forEachIndexed { rowIndex, values ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            values.forEachIndexed { index, (caption, level) ->
+                row.addView(
+                    stateButton(caption, selected == level, 0xFFF5A93C.toInt(), minHeightDp = 34) { action(level) },
+                    LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                        if (index > 0) leftMargin = dp(3)
+                        if (index < values.lastIndex) rightMargin = dp(3)
+                    }
+                )
+            }
+            parent.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply {
+                if (rowIndex > 0) topMargin = dp(3)
+            })
         }
     }
 
@@ -547,7 +565,7 @@ class MainActivity : Activity() {
         parent.addView(controls)
     }
 
-    private fun stateButton(text: String, active: Boolean, activeColor: Int = 0xFFF5A93C.toInt(), inactiveColor: Int = 0xFF2F343D.toInt(), fontSize: Float = 14f, action: () -> Unit): Button =
+    private fun stateButton(text: String, active: Boolean, activeColor: Int = 0xFFF5A93C.toInt(), inactiveColor: Int = 0xFF2F343D.toInt(), fontSize: Float = 14f, minHeightDp: Int = 42, action: () -> Unit): Button =
         Button(this).apply {
             this.text = text
             isAllCaps = false
@@ -559,7 +577,7 @@ class MainActivity : Activity() {
                 cornerRadius = dp(12).toFloat()
                 setStroke(1, if (active) activeColor else 0xFF3E4450.toInt())
             }
-            minHeight = dp(42)
+            minHeight = dp(minHeightDp)
             setPadding(dp(2), dp(4), dp(2), dp(4))
             setOnClickListener { action() }
         }
