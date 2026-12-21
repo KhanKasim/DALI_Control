@@ -560,7 +560,7 @@ class MainActivity : Activity() {
         rightColumns.addView(lampColumn, LinearLayout.LayoutParams(0, -1, 0.50f).apply { leftMargin = dp(7) })
         zone3.addView(rightColumns)
         relays.filter { it.showOnHome }.sortedBy { it.index }.forEach { relay ->
-            card(relayColumn, fixedHeight = true, fixedHeightDp = cellHeight - 4, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
+            card(relayColumn, fixedHeight = true, fixedHeightDp = doubleTileHeight, verticalPaddingDp = 3, bottomMarginDp = 4) { block ->
                 label(block, relayDisplayName(relay), 15f)
                 val state = relayStatuses[relay.index]
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
