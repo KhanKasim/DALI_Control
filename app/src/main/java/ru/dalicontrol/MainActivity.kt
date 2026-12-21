@@ -522,6 +522,10 @@ class MainActivity : Activity() {
     }
 
     private fun addVerticalDimmingControls(parent: LinearLayout, selected: Int? = null, action: (Int) -> Unit) {
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            weightSum = 2f
+        }
         val rows = listOf(
             listOf("ВКЛ" to 100, "ВЫКЛ" to 0),
             listOf("25%" to 25, "50%" to 50, "75%" to 75)
@@ -534,16 +538,17 @@ class MainActivity : Activity() {
             values.forEachIndexed { index, (caption, level) ->
                 row.addView(
                     stateButton(caption, selected == level, 0xFFF5A93C.toInt(), minHeightDp = 34) { action(level) },
-                    LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                    LinearLayout.LayoutParams(0, -1, 1f).apply {
                         if (index > 0) leftMargin = dp(3)
                         if (index < values.lastIndex) rightMargin = dp(3)
                     }
                 )
             }
-            parent.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply {
+            controls.addView(row, LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 if (rowIndex > 0) topMargin = dp(3)
             })
         }
+        parent.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun addCompactDimmingControls(parent: LinearLayout, lamp: LampConfig, action: (Int) -> Unit) {
