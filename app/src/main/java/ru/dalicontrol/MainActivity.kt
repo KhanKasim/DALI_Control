@@ -342,7 +342,7 @@ class MainActivity : Activity() {
             val tab = Button(this).apply {
                 text = caption
                 isAllCaps = false
-                textSize = 14f
+                textSize = 35f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (selected) 0xFF181A20.toInt() else 0xFFD8DBE2.toInt())
                 background = android.graphics.drawable.GradientDrawable().apply {
