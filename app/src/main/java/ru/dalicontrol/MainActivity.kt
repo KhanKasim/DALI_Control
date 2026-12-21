@@ -334,6 +334,34 @@ class MainActivity : Activity() {
         return content
     }
 
+    // Two-column settings grid: six cards vertically in each column, then horizontal scrolling.
+    private fun addHorizontalGrid(parent: LinearLayout, itemCount: Int): List<LinearLayout> {
+        val columnsCount = maxOf(1, (itemCount + 5) / 6)
+        val availableWidth = resources.displayMetrics.widthPixels - dp(36) - dp(12)
+        val columnWidth = maxOf(dp(260), availableWidth / 2)
+        val columns = mutableListOf<LinearLayout>()
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, dp(10))
+        }
+        repeat(columnsCount) {
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 0, dp(12), 0)
+            }
+            columns.add(column)
+            strip.addView(column, LinearLayout.LayoutParams(columnWidth, -1))
+        }
+        val horizontalScroll = HorizontalScrollView(this).apply {
+            isFillViewport = false
+            isHorizontalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(strip, HorizontalScrollView.LayoutParams(-2, -1))
+        }
+        parent.addView(horizontalScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return columns
+    }
+
     private fun section(parent: LinearLayout, text: String) {
         parent.addView(TextView(this).apply {
             this.text = text
@@ -814,8 +842,9 @@ class MainActivity : Activity() {
     private fun showLampTable() {
         currentScreen = "lamps"
         val page = baseScreen("СВЕТИЛЬНИКИ", true) { showAddLampDialog() }
-        val content = addScroll(page)
-        lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEach { lamp ->
+        val columns = addHorizontalGrid(page, lamps.size)
+        lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEachIndexed { index, lamp ->
+            val content = columns[index / 6]
             card(content, true) { block ->
                 label(block, "Светильник ${lamp.label}", 20f)
                 val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
@@ -914,8 +943,9 @@ class MainActivity : Activity() {
     private fun showGroupTable() {
         currentScreen = "groups"
         val page = baseScreen("ГРУППЫ", true) { showCreateGroupDialog() }
-        val content = addScroll(page)
-        groups.toList().forEach { group ->
+        val columns = addHorizontalGrid(page, groups.size)
+        groups.toList().forEachIndexed { index, group ->
+            val content = columns[index / 6]
             card(content, true) { block ->
                 label(block, group.name, 20f)
                 val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
@@ -1242,8 +1272,9 @@ class MainActivity : Activity() {
     private fun showRelays() {
         currentScreen = "relays"
         val page = baseScreen("РЕЛЕ")
-        val content = addScroll(page)
-        relays.sortedBy { it.index }.forEach { relay ->
+        val columns = addHorizontalGrid(page, relays.size)
+        relays.sortedBy { it.index }.forEachIndexed { index, relay ->
+            val content = columns[index / 6]
             card(content, true) { block ->
                 label(block, relay.name, 20f)
                 contextLabel(block, "Нагрузка: —", 14f)
