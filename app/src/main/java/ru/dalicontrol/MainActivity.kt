@@ -23,6 +23,7 @@ import java.util.Date
 import java.util.Locale
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -356,7 +357,7 @@ class MainActivity : Activity() {
             isFillViewport = false
             isHorizontalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(strip, HorizontalScrollView.LayoutParams(-2, -1))
+            addView(strip, ViewGroup.LayoutParams(-2, -1))
         }
         parent.addView(horizontalScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return columns
