@@ -846,7 +846,7 @@ class MainActivity : Activity() {
         val columns = addHorizontalGrid(page, lamps.size)
         lamps.sortedWith(compareBy<LampConfig> { it.bus }.thenBy { it.address }).forEachIndexed { index, lamp ->
             val content = columns[index / 6]
-            card(content, true) { block ->
+            card(content, true, verticalPaddingDp = 4) { block ->
                 label(block, "Светильник ${lamp.label}", 20f)
                 val memberships = groups.filter { lamp.key in it.lampKeys }.joinToString(", ") { it.name }.ifBlank { "—" }
                 contextLabel(block, "Входит в группы: $memberships", 14f)
@@ -947,7 +947,7 @@ class MainActivity : Activity() {
         val columns = addHorizontalGrid(page, groups.size)
         groups.toList().forEachIndexed { index, group ->
             val content = columns[index / 6]
-            card(content, true) { block ->
+            card(content, true, verticalPaddingDp = 4) { block ->
                 label(block, group.name, 20f)
                 val members = lamps.filter { it.key in group.lampKeys }.joinToString(", ") { it.label }.ifBlank { "—" }
                 contextLabel(block, "Состав: $members", 14f)
@@ -1276,7 +1276,7 @@ class MainActivity : Activity() {
         val columns = addHorizontalGrid(page, relays.size)
         relays.sortedBy { it.index }.forEachIndexed { index, relay ->
             val content = columns[index / 6]
-            card(content, true) { block ->
+            card(content, true, verticalPaddingDp = 4) { block ->
                 label(block, relay.name, 20f)
                 contextLabel(block, "Нагрузка: —", 14f)
                 val homeCheck = CheckBox(this).apply {
