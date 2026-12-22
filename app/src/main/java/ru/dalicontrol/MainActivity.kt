@@ -99,7 +99,7 @@ class MainActivity : Activity() {
             paint.strokeWidth = dp(2).toFloat()
             paint.strokeCap = Paint.Cap.ROUND
             val cx = width / 2f
-            val cy = height * 0.62f
+            val cy = height * 0.50f
             val r = minOf(width, height) * 0.40f
             val path = Path().apply {
                 moveTo(cx - r, cy - r * 0.42f); quadTo(cx, cy - r * 1.28f, cx + r, cy - r * 0.42f)
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
 
             val battery = BatteryStatusView()
             batteryStatusView = battery
-            row.addView(battery, LinearLayout.LayoutParams(dp(24), dp(30)).apply {
+            row.addView(battery, LinearLayout.LayoutParams(dp(34), dp(30)).apply {
                 leftMargin = dp(8)
                 rightMargin = dp(8)
             })
