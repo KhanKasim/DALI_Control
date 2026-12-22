@@ -374,7 +374,7 @@ class MainActivity : Activity() {
         return root
     }
 
-    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, bottomMarginDp: Int = if (fixedHeight) 8 else 12, backgroundColor: Int = 0xFF242830.toInt(), borderColor: Int = 0xFF3E4450.toInt(), weight: Float = 0f, content: (LinearLayout) -> Unit) {
+    private fun card(parent: LinearLayout, fixedHeight: Boolean = false, minHeightDp: Int = 0, verticalPaddingDp: Int = 14, fixedHeightDp: Int = 118, bottomMarginDp: Int = if (fixedHeight) 8 else 12, backgroundColor: Int = 0xFF242830.toInt(), borderColor: Int = 0xFF3E4450.toInt(), content: (LinearLayout) -> Unit) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(verticalPaddingDp), dp(18), dp(verticalPaddingDp))
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
             }
         }
         content(block)
-        parent.addView(block, LinearLayout.LayoutParams(-1, if (weight > 0f) 0 else if (fixedHeight) dp(fixedHeightDp) else -2, weight).apply { bottomMargin = dp(bottomMarginDp) })
+        parent.addView(block, LinearLayout.LayoutParams(-1, if (fixedHeight) dp(fixedHeightDp) else -2).apply { bottomMargin = dp(bottomMarginDp) })
     }
 
     private fun addScroll(parent: LinearLayout): LinearLayout {
@@ -526,11 +526,10 @@ class MainActivity : Activity() {
             })
         }
         scenes.filter { it.showOnHome }.forEach { scene ->
-            card(zone1, verticalPaddingDp = 4, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt(), weight = 1f) { block ->
-                block.gravity = Gravity.CENTER_VERTICAL
+            card(zone1, fixedHeight = true, fixedHeightDp = cellHeight, verticalPaddingDp = 4, bottomMarginDp = 4, backgroundColor = 0xFF292E38.toInt(), borderColor = 0xFF454C58.toInt()) { block ->
                 block.addView(
                     stateButton(scene.name, activeSceneId == scene.id, fontSize = 13f) { activateScene(scene) },
-                    LinearLayout.LayoutParams(-1, dp(42))
+                    LinearLayout.LayoutParams(-1, dp(cellHeight - 8))
                 )
             }
         }
