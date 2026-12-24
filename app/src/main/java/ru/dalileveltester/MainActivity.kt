@@ -43,12 +43,12 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 12)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             setBackgroundColor(0xFFF1F2F3.toInt())
         }
         val title = TextView(this).apply {
             text = "DALI LEVEL TESTER"
-            textSize = 23f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFF20252B.toInt())
         }
@@ -68,8 +68,8 @@ class MainActivity : Activity() {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, (0..63).map { "Адрес $it" })
             setSelection(lampAddress)
         }
-        targetRow.addView(busSpinner, LinearLayout.LayoutParams(0, dp(54), 1f))
-        targetRow.addView(addressSpinner, LinearLayout.LayoutParams(0, dp(54), 1f))
+        targetRow.addView(busSpinner, LinearLayout.LayoutParams(0, dp(42), 1f))
+        targetRow.addView(addressSpinner, LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(targetRow)
         root.addView(actionButton("ПРИМЕНИТЬ СВЕТИЛЬНИК", false) {
             if (step in steps.indices || busy) {
@@ -108,11 +108,11 @@ class MainActivity : Activity() {
         })
 
         statusLabel = text("Состояние: не прочитано", 18f, true)
-        statusLabel.setPadding(0, 18, 0, 10)
+        statusLabel.setPadding(0, dp(4), 0, dp(4))
         root.addView(statusLabel)
 
         levelLabel = text("Уровень: 50%  •  DALI byte: ${daliLevel(50)}", 20f, true)
-        levelLabel.setPadding(0, 16, 0, 4)
+        levelLabel.setPadding(0, dp(4), 0, dp(2))
         root.addView(levelLabel)
 
         seek = SeekBar(this).apply {
@@ -144,12 +144,12 @@ class MainActivity : Activity() {
         root.addView(actionButton("ОТПРАВИТЬ УРОВЕНЬ", true) { if (step !in steps.indices) sendLevel(seek.progress) else testNotice() })
         val onOff = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         onOff.addView(actionButton("ВЫКЛ (команда)", false) { if (step !in steps.indices) sendOnOff(false) else testNotice() },
-            LinearLayout.LayoutParams(0, dp(54), 1f))
+            LinearLayout.LayoutParams(0, dp(42), 1f))
         onOff.addView(actionButton("ВКЛ (команда)", false) { if (step !in steps.indices) sendOnOff(true) else testNotice() },
-            LinearLayout.LayoutParams(0, dp(54), 1f))
+            LinearLayout.LayoutParams(0, dp(42), 1f))
         root.addView(onOff)
         root.addView(actionButton("ПРОЧИТАТЬ СОСТОЯНИЕ", false) { if (step !in steps.indices) readStatus() else testNotice() })
-        root.addView(text("Журнал обмена Modbus TCP", 16f, true).apply { setPadding(0, 18, 0, 8) })
+        root.addView(text("Журнал обмена Modbus TCP", 16f, true).apply { setPadding(0, dp(4), 0, dp(2)) })
         root.addView(actionButton("КОПИРОВАТЬ ЖУРНАЛ", false) {
             copyLog(logView.text.toString())
         })
@@ -158,7 +158,7 @@ class MainActivity : Activity() {
             textSize = 12f
             typeface = Typeface.MONOSPACE
             setTextColor(0xFF20252B.toInt())
-            setPadding(10, 10, 10, 10)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             setBackgroundColor(0xFFFFFFFF.toInt())
             text = "Готов к тестированию. Команда уровня использует FC16, feature=2.\n"
         }
@@ -167,8 +167,12 @@ class MainActivity : Activity() {
             true
         }
         val scroll = ScrollView(this).apply { addView(logView) }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, dp(180)))
+        val outer = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root, ScrollView.LayoutParams(-1, -2))
+        }
+        setContentView(outer)
     }
 
     private fun sendLevel(percent: Int, done: (Boolean) -> Unit = {}) = runTask("Уровень $percent%", done) { host ->
@@ -325,17 +329,17 @@ class MainActivity : Activity() {
         Button(this).apply {
             text = caption
             isAllCaps = false
-            textSize = 14f
+            textSize = 13f
             setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFF20252B.toInt())
             setBackgroundColor(if (primary) 0xFFB7791F.toInt() else 0xFFE0E3E6.toInt())
             setOnClickListener { action() }
-            layoutParams = LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(5); bottomMargin = dp(5) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(2); bottomMargin = dp(2) }
         }
 
     private fun text(value: String, size: Float, bold: Boolean = false) = TextView(this).apply {
         text = value; textSize = size; setTextColor(0xFF20252B.toInt())
         if (bold) typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(5), 0, dp(5))
+        setPadding(0, dp(2), 0, dp(2))
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
