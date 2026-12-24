@@ -452,5 +452,4 @@ class MainActivity : Activity() {
     private fun u16(b: ByteArray, i: Int) = ((b[i].toInt() and 255) shl 8) or (b[i+1].toInt() and 255)
     private fun ByteArray.hex() = joinToString(" ") { "%02X".format(it.toInt() and 255) }
 
-    override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }
