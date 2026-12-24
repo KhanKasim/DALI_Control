@@ -25,6 +25,12 @@ class MainActivity : Activity() {
     private lateinit var statusLabel: TextView
     private lateinit var logView: TextView
     private lateinit var seek: SeekBar
+    private lateinit var testLabel: TextView
+    private lateinit var nextButton: Button
+    private val steps = listOf(0,1,10,25,50,75,99,100,-1,-2,-1,25,-1,50,-1,75,-1,100,25,-1,-2,50,-1,-2,75,-1,-2,100,-1,-2)
+    private var step = -1
+    private var busy = false
+    private fun stepName(v: Int) = if (v == -1) "ВЫКЛ" else if (v == -2) "ВКЛ" else "Уровень $v%"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,14 +94,27 @@ class MainActivity : Activity() {
             override fun onStopTrackingTouch(bar: SeekBar?) {}
         })
 
-        root.addView(actionButton("ОТПРАВИТЬ УРОВЕНЬ", true) { sendLevel(seek.progress) })
+        testLabel = text("Тест не запущен", 16f, true)
+        root.addView(testLabel)
+        root.addView(actionButton("НАЧАТЬ ТЕСТ", false) {
+            if (!busy) {
+                step = 0
+                logView.text = ""
+                append("=== НОВЫЙ ТЕСТ A1 | IP: $host:$port | Unit ID: $unitId | 30 шагов ===")
+                refreshTest()
+            }
+        })
+        nextButton = actionButton("СЛЕДУЮЩИЙ ШАГ", true) { executeStep() }
+        root.addView(nextButton)
+        refreshTest()
+        root.addView(actionButton("ОТПРАВИТЬ УРОВЕНЬ", true) { if (step !in steps.indices) sendLevel(seek.progress) else testNotice() })
         val onOff = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        onOff.addView(actionButton("ВЫКЛ (команда)", false) { sendOnOff(false) },
+        onOff.addView(actionButton("ВЫКЛ (команда)", false) { if (step !in steps.indices) sendOnOff(false) else testNotice() },
             LinearLayout.LayoutParams(0, dp(54), 1f))
-        onOff.addView(actionButton("ВКЛ (команда)", false) { sendOnOff(true) },
+        onOff.addView(actionButton("ВКЛ (команда)", false) { if (step !in steps.indices) sendOnOff(true) else testNotice() },
             LinearLayout.LayoutParams(0, dp(54), 1f))
         root.addView(onOff)
-        root.addView(actionButton("ПРОЧИТАТЬ СОСТОЯНИЕ", false) { readStatus() })
+        root.addView(actionButton("ПРОЧИТАТЬ СОСТОЯНИЕ", false) { if (step !in steps.indices) readStatus() else testNotice() })
         root.addView(text("Журнал обмена Modbus TCP", 16f, true).apply { setPadding(0, 18, 0, 8) })
         root.addView(actionButton("КОПИРОВАТЬ ЖУРНАЛ", false) {
             copyLog(logView.text.toString())
@@ -118,7 +137,7 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    private fun sendLevel(percent: Int) = runTask("Уровень $percent%") { host ->
+    private fun sendLevel(percent: Int, done: (Boolean) -> Unit = {}) = runTask("Уровень $percent%", done) { host ->
         val value = daliLevel(percent)
         val id = nextTx()
         val request = writeRequest(id, feature = 2, value = value)
@@ -128,13 +147,13 @@ class MainActivity : Activity() {
         if (accepted) readStatusInWorker(host)
     }
 
-    private fun sendOnOff(on: Boolean) = runTask(if (on) "Команда ВКЛ" else "Команда ВЫКЛ") { host ->
+    private fun sendOnOff(on: Boolean, done: (Boolean) -> Unit = {}) = runTask(if (on) "Команда ВКЛ" else "Команда ВЫКЛ", done) { host ->
         val id = nextTx()
         val request = writeRequest(id, feature = 1, value = if (on) 1 else 0)
         val response = ModbusTcp(host, port).exchange(request)
         val accepted = verifyWrite(response, id)
         append("\nКОМАНДА ${if (on) "ВКЛ" else "ВЫКЛ"}\nTX: ${request.hex()}\nRX: ${response.hex()}\n$accepted")
-        if (accepted) readStatusInWorker()
+        if (accepted) readStatusInWorker(host)
     }
 
     private fun readStatus() = runTask("Чтение состояния") { host -> readStatusInWorker(host) }
@@ -203,13 +222,45 @@ class MainActivity : Activity() {
             .roundToInt().coerceIn(1, 254)
     }
 
-    private fun runTask(name: String, task: (String) -> Unit) {
+    private fun testNotice() {
+        Toast.makeText(this, "Используйте следующий шаг теста", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun refreshTest() {
+        val active = step in steps.indices
+        testLabel.text = if (active) "Шаг %02d/30 • %s".format(step + 1, stepName(steps[step])) else if (step == steps.size) "Тест завершён: 30/30" else "Тест не запущен"
+        nextButton.isEnabled = active && !busy
+        nextButton.text = if (active) "ШАГ %02d • %s".format(step + 1, stepName(steps[step])) else "СЛЕДУЮЩИЙ ШАГ"
+    }
+
+    private fun executeStep() {
+        if (busy || step !in steps.indices) return
+        val current = step
+        val value = steps[current]
+        busy = true
+        refreshTest()
+        append("\\n=== ШАГ %02d/30: %s ===".format(current + 1, stepName(value)))
+        val done: (Boolean) -> Unit = { ok ->
+            busy = false
+            if (ok) {
+                append("ШАГ %02d: завершён".format(current + 1))
+                step++
+                if (step == steps.size) append("=== ТЕСТ ЗАВЕРШЁН: 30/30 ===")
+            } else append("ШАГ %02d: ошибка, повторите этот шаг".format(current + 1))
+            refreshTest()
+        }
+        if (value >= 0) sendLevel(value, done) else sendOnOff(value == -2, done)
+    }
+
+    private fun runTask(name: String, done: (Boolean) -> Unit = {}, task: (String) -> Unit) {
         val target = host
         append("\n\n$name: выполняется…")
         worker.execute {
-            try { task(target) } catch (e: Exception) {
+            var ok = false
+            try { task(target); ok = true } catch (e: Exception) {
                 append("\nОШИБКА: ${e.message ?: e.javaClass.simpleName}")
             }
+            runOnUiThread { done(ok) }
         }
     }
 
