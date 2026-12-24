@@ -852,8 +852,8 @@ class MainActivity : Activity() {
         val content = addScroll(page)
         card(content) { block ->
             section(block, "Проектор")
-            val host = EditText(this).apply { setText(store.projectorHost()); hint = "IP-адрес"; inputType = android.text.InputType.TYPE_CLASS_PHONE }
-            val port = EditText(this).apply { setText(store.projectorPort().toString()); hint = "Порт"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+            val host = EditText(this).apply { setText(store.projectorHost()); hint = "IP-адрес"; setTextColor(0xFFFFFFFF.toInt()); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+            val port = EditText(this).apply { setText(store.projectorPort().toString()); hint = "Порт"; setTextColor(0xFFFFFFFF.toInt()); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
             block.addView(host, LinearLayout.LayoutParams(-1, dp(48)))
             block.addView(port, LinearLayout.LayoutParams(-1, dp(48)))
             block.addView(actionButton("СОХРАНИТЬ") {
