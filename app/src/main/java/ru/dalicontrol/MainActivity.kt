@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private val tx = AtomicInteger(1)
     private lateinit var store: AppConfigStore
     private lateinit var root: LinearLayout
+    private var projectorWeb: android.webkit.WebView? = null
     private lateinit var log: TextView
     private val lamps = mutableListOf<LampConfig>()
     private val groups = mutableListOf<GroupConfig>()
@@ -270,6 +271,8 @@ class MainActivity : Activity() {
         return text
     }
     private fun baseScreen(titleText: String, backToHome: Boolean = false, addAction: (() -> Unit)? = null): LinearLayout {
+        projectorWeb?.apply { stopLoading(); (parent as? ViewGroup)?.removeView(this); destroy() }
+        projectorWeb = null
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(10))
@@ -788,13 +791,50 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun projectorUrl(): String = "http://${store.projectorHost()}:${store.projectorPort()}/"
+
     private fun showProjector() {
-        showDevicePlaceholder(
-            screen = "projector",
-            title = "ПРОЕКТОР",
-            message = "Раздел подготовлен. Содержимое и подключение будут настроены позже.",
-            backToNetwork = false
-        )
+        currentScreen = "projector"
+        val page = baseScreen("ПРОЕКТОР", true)
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val state = TextView(this).apply { text = "Загрузка…"; setTextColor(0xFFD8DBE2.toInt()) }
+        bar.addView(state, LinearLayout.LayoutParams(0, dp(40), 1f))
+        val frame = FrameLayout(this)
+        val web = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webChromeClient = android.webkit.WebChromeClient()
+            var failed = false
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    val uri = request.url
+                    return uri.scheme != "http" || uri.host != store.projectorHost() || uri.port != store.projectorPort().let { if (it == 80) -1 else it }
+                }
+                override fun onPageStarted(view: android.webkit.WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    failed = false; state.text = "Загрузка…"
+                }
+                override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                    if (!failed) state.text = "Веб-интерфейс загружен"
+                }
+                override fun onReceivedError(view: android.webkit.WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (request.isForMainFrame) { failed = true; state.text = "Проектор недоступен — нажмите ПОВТОРИТЬ" }
+                }
+                override fun onReceivedHttpError(view: android.webkit.WebView, request: android.webkit.WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                    if (request.isForMainFrame && response.statusCode >= 500) { failed = true; state.text = "Ошибка проектора: ${response.statusCode}" }
+                }
+            }
+        }
+        projectorWeb = web
+        bar.addView(actionButton("ОБНОВИТЬ") { web.loadUrl(projectorUrl()) }, LinearLayout.LayoutParams(dp(160), dp(40)))
+        bar.addView(actionButton("ПОВТОРИТЬ") { web.loadUrl(projectorUrl()) }, LinearLayout.LayoutParams(dp(160), dp(40)))
+        page.addView(bar)
+        frame.addView(web, FrameLayout.LayoutParams(-1, -1))
+        page.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        web.loadUrl(projectorUrl())
     }
 
     private fun showMediaCenterSettings() {
@@ -807,12 +847,26 @@ class MainActivity : Activity() {
     }
 
     private fun showProjectorSettings() {
-        showDevicePlaceholder(
-            screen = "projectorSettings",
-            title = "НАСТРОЙКА ПРОЕКТОРА",
-            message = "Параметры подключения будут добавлены после согласования.",
-            backToNetwork = true
-        )
+        currentScreen = "projectorSettings"
+        val page = baseScreen("НАСТРОЙКА ПРОЕКТОРА", true)
+        val content = addScroll(page)
+        card(content) { block ->
+            section(block, "Проектор")
+            val host = EditText(this).apply { setText(store.projectorHost()); hint = "IP-адрес"; inputType = android.text.InputType.TYPE_CLASS_PHONE }
+            val port = EditText(this).apply { setText(store.projectorPort().toString()); hint = "Порт"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+            block.addView(host, LinearLayout.LayoutParams(-1, dp(48)))
+            block.addView(port, LinearLayout.LayoutParams(-1, dp(48)))
+            block.addView(actionButton("СОХРАНИТЬ") {
+                val h = host.text.toString().trim(); val p = port.text.toString().toIntOrNull()
+                if (!store.validProjectorHost(h) || p == null || p !in 1..65535) {
+                    Toast.makeText(this, "Проверьте IP и порт", Toast.LENGTH_SHORT).show()
+                } else {
+                    store.saveProjector(h, p)
+                    Toast.makeText(this, "Настройки проектора сохранены", Toast.LENGTH_SHORT).show()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(48)))
+            block.addView(actionButton("ОТКРЫТЬ ПРОЕКТОР") { showProjector() }, LinearLayout.LayoutParams(-1, dp(48)))
+        }
     }
 
     private fun showDevicePlaceholder(screen: String, title: String, message: String, backToNetwork: Boolean) {
@@ -2138,6 +2192,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(topInfoRunnable)
         stopConnectionWatchdog()
+        projectorWeb?.apply { stopLoading(); destroy() }
+        projectorWeb = null
         worker.shutdownNow()
         super.onDestroy()
     }
