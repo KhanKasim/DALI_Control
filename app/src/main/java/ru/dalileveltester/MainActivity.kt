@@ -166,7 +166,20 @@ class MainActivity : Activity() {
             copyLog(logView.text.toString())
             true
         }
-        val scroll = ScrollView(this).apply { addView(logView) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            isFillViewport = true
+            setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE ->
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+            addView(logView)
+        }
         root.addView(scroll, LinearLayout.LayoutParams(-1, dp(180)))
         val outer = ScrollView(this).apply {
             isFillViewport = true
