@@ -812,7 +812,7 @@ class MainActivity : Activity() {
             webViewClient = object : android.webkit.WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
                     val uri = request.url
-                    return uri.scheme != "http" || uri.host != store.projectorHost() || uri.port != store.projectorPort().let { if (it == 80) -1 else it }
+                    return uri.scheme != "http" || uri.host != store.projectorHost() || (if (uri.port == -1) 80 else uri.port) != store.projectorPort()
                 }
                 override fun onPageStarted(view: android.webkit.WebView, url: String, favicon: android.graphics.Bitmap?) {
                     failed = false; state.text = "Загрузка…"
