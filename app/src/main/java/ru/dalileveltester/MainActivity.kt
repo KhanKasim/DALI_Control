@@ -168,7 +168,7 @@ class MainActivity : Activity() {
             setTextColor(0xFF20252B.toInt())
             setPadding(dp(6), dp(6), dp(6), dp(6))
             setBackgroundColor(0xFFFFFFFF.toInt())
-            text = "Готов к тестированию. Команда уровня использует FC16, feature=2.\n"
+            setText("Готов к тестированию. Команда уровня использует FC16, feature=2.\n")
         }
         logView.setOnLongClickListener {
             copyLog(logView.text.toString())
