@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, dp(180)))
         val outer = ScrollView(this).apply {
             isFillViewport = true
-            addView(root, ScrollView.LayoutParams(-1, -2))
+            addView(root, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         setContentView(outer)
     }
