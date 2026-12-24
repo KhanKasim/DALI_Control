@@ -24,6 +24,11 @@ class MainActivity : Activity() {
     private lateinit var lampLabel: TextView
     private val tx = AtomicInteger(1)
     private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var connectionLabel: TextView
+    private val transport = ReliableTcp { msg ->
+        runOnUiThread { if (::connectionLabel.isInitialized) connectionLabel.text = "TCP $host:$port • $msg" }
+        append(msg)
+    }
     private lateinit var levelLabel: TextView
     private lateinit var statusLabel: TextView
     private lateinit var logView: TextView
@@ -96,10 +101,14 @@ class MainActivity : Activity() {
         root.addView(hostField)
         root.addView(actionButton("ПРИМЕНИТЬ IP", false) {
             val value = hostField.text.toString().trim()
-            if (!isIpv4(value)) {
+            if (busy || step in steps.indices) {
+                Toast.makeText(this, "Завершите тест перед сменой IP", Toast.LENGTH_SHORT).show()
+            } else if (!isIpv4(value)) {
                 Toast.makeText(this, "Введите корректный IPv4", Toast.LENGTH_SHORT).show()
             } else {
                 host = value
+                worker.execute { transport.close() }
+                connectionLabel.text = "TCP $host:$port • отключён"
                 getPreferences(Context.MODE_PRIVATE).edit().putString("host", value).apply()
                 statusLabel.text = "Состояние: не прочитано"
                 append("Контроллер: $value:$port")
@@ -110,6 +119,8 @@ class MainActivity : Activity() {
         statusLabel = text("Состояние: не прочитано", 18f, true)
         statusLabel.setPadding(0, dp(4), 0, dp(4))
         root.addView(statusLabel)
+        connectionLabel = text("TCP $host:$port • отключён", 14f)
+        root.addView(connectionLabel)
 
         levelLabel = text("Уровень: 50%  •  DALI byte: ${daliLevel(50)}", 20f, true)
         levelLabel.setPadding(0, dp(4), 0, dp(2))
@@ -191,23 +202,100 @@ class MainActivity : Activity() {
         setContentView(outer)
     }
 
+    private class ReliableTcp(private val report: (String) -> Unit) {
+        private var socket: java.net.Socket? = null
+        private var target = ""
+        private var last = 0L
+        fun close() {
+            try { socket?.close() } catch (_: Exception) {}
+            socket = null
+            target = ""
+        }
+        fun exchange(host: String, port: Int, request: ByteArray): ByteArray {
+            var failure: Exception? = null
+            for (attempt in 1..3) {
+                try {
+                    val key = "$host:$port"
+                    if (target != key || socket?.isConnected != true || socket?.isClosed != false) {
+                        close()
+                        report("подключение $key • попытка $attempt/3")
+                        val fresh = java.net.Socket()
+                        try {
+                            fresh.connect(java.net.InetSocketAddress(host, port), 5000)
+                            fresh.soTimeout = 5000
+                            socket = fresh
+                            target = key
+                        } catch (e: Exception) {
+                            try { fresh.close() } catch (_: Exception) {}
+                            throw e
+                        }
+                        report("подключён $key")
+                    }
+                    val wait = 250 - (android.os.SystemClock.elapsedRealtime() - last)
+                    if (last != 0L && wait > 0) Thread.sleep(wait)
+                    val start = android.os.SystemClock.elapsedRealtime()
+                    val current = socket ?: throw java.io.IOException("Нет TCP")
+                    current.getOutputStream().apply { write(request); flush() }
+                    last = android.os.SystemClock.elapsedRealtime()
+                    val input = current.getInputStream()
+                    val header = readExactly(input, 7)
+                    val length = ((header[4].toInt() and 255) shl 8) or (header[5].toInt() and 255)
+                    if (length !in 2..254) throw java.io.IOException("Некорректная длина Modbus: $length")
+                    val result = header + readExactly(input, length - 1)
+                    if (!result.copyOfRange(0, 2).contentEquals(request.copyOfRange(0, 2)) ||
+                        result[6] != request[6] || (result[7] != request[7] && (result[7].toInt() and 255) != ((request[7].toInt() and 255) or 128))) {
+                        throw java.io.IOException("Ответ Modbus не соответствует запросу")
+                    }
+                    report("FC${request[7].toInt() and 255}: ответ за ${android.os.SystemClock.elapsedRealtime() - start} мс")
+                    return result
+                } catch (e: java.io.IOException) {
+                    failure = e
+                    close()
+                    report("отключён: ${e.message} • попытка $attempt/3")
+                    if (attempt < 3) Thread.sleep(1000)
+                }
+            }
+            throw failure ?: java.io.IOException("Ошибка TCP")
+        }
+        private fun readExactly(input: java.io.InputStream, count: Int): ByteArray {
+            val data = ByteArray(count)
+            var offset = 0
+            while (offset < count) {
+                val n = input.read(data, offset, count - offset)
+                if (n < 0) throw java.io.EOFException("Соединение закрыто")
+                offset += n
+            }
+            return data
+        }
+    }
+
+    override fun onDestroy() {
+        worker.execute { transport.close() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+
     private fun sendLevel(percent: Int, done: (Boolean) -> Unit = {}) = runTask("Уровень $percent%", done) { host ->
         val value = daliLevel(percent)
         val id = nextTx()
         val request = writeRequest(id, feature = 2, value = value)
-        val response = ModbusTcp(host, port).exchange(request)
+        val response = transport.exchange(host, port, request)
         val accepted = verifyWrite(response, id)
         append("\nУРОВЕНЬ $percent% → DALI byte=$value\nTX: ${request.hex()}\nRX: ${response.hex()}\n$accepted")
-        if (accepted) readStatusInWorker(host)
+        if (!accepted) throw java.io.IOException("Запись не подтверждена")
+        Thread.sleep(500)
+        readStatusInWorker(host)
     }
 
     private fun sendOnOff(on: Boolean, done: (Boolean) -> Unit = {}) = runTask(if (on) "Команда ВКЛ" else "Команда ВЫКЛ", done) { host ->
         val id = nextTx()
         val request = writeRequest(id, feature = 1, value = if (on) 1 else 0)
-        val response = ModbusTcp(host, port).exchange(request)
+        val response = transport.exchange(host, port, request)
         val accepted = verifyWrite(response, id)
         append("\nКОМАНДА ${if (on) "ВКЛ" else "ВЫКЛ"}\nTX: ${request.hex()}\nRX: ${response.hex()}\n$accepted")
-        if (accepted) readStatusInWorker(host)
+        if (!accepted) throw java.io.IOException("Запись не подтверждена")
+        Thread.sleep(500)
+        readStatusInWorker(host)
     }
 
     private fun readStatus() = runTask("Чтение состояния") { host -> readStatusInWorker(host) }
@@ -215,7 +303,7 @@ class MainActivity : Activity() {
     private fun readStatusInWorker(host: String) {
         val id = nextTx()
         val request = statusRequest(id)
-        val response = ModbusTcp(host, port).exchange(request)
+        val response = transport.exchange(host, port, request)
         val status = parseStatus(response, id)
         runOnUiThread { statusLabel.text = "Состояние ${lampName()}: ${if (status) "ВКЛ" else "ВЫКЛ"}" }
         append("\nЧТЕНИЕ СОСТОЯНИЯ FC23\nTX: ${request.hex()}\nRX: ${response.hex()}\nРезультат: ${if (status) "ВКЛ" else "ВЫКЛ"}")
@@ -307,6 +395,8 @@ class MainActivity : Activity() {
     }
 
     private fun runTask(name: String, done: (Boolean) -> Unit = {}, task: (String) -> Unit) {
+        if (busy) return
+        busy = true
         val target = host
         append("\n\n$name: выполняется…")
         worker.execute {
@@ -314,7 +404,7 @@ class MainActivity : Activity() {
             try { task(target); ok = true } catch (e: Exception) {
                 append("\nОШИБКА: ${e.message ?: e.javaClass.simpleName}")
             }
-            runOnUiThread { done(ok) }
+            runOnUiThread { busy = false; done(ok) }
         }
     }
 
@@ -336,8 +426,8 @@ class MainActivity : Activity() {
 
     private fun append(message: String) {
         runOnUiThread {
-            logView.append(message)
-            logView.append("\n")
+            val stamp = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())
+            logView.append("[$stamp] $message\n")
         }
     }
 
