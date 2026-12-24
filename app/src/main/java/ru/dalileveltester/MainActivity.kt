@@ -14,11 +14,11 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
-    private var host = "192.168.100.176"
+    private var host = "192.168.0.166"
     private val port = 502
     private val unitId = 0xFF
-    private var lampBus = 1
-    private var lampAddress = 1
+    private var lampBus = 2
+    private var lampAddress = 3
     private lateinit var busSpinner: Spinner
     private lateinit var addressSpinner: Spinner
     private lateinit var lampLabel: TextView
@@ -42,7 +42,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        host = getPreferences(Context.MODE_PRIVATE).getString("host", host) ?: host
+        val initialPrefs = getPreferences(Context.MODE_PRIVATE)
+        if (!initialPrefs.getBoolean("defaultsB3v1", false)) {
+            initialPrefs.edit().putString("host", host).putInt("lampBus", lampBus).putInt("lampAddress", lampAddress).putBoolean("defaultsB3v1", true).apply()
+        }
+        host = initialPrefs.getString("host", host) ?: host
         window.statusBarColor = 0xFF20252B.toInt()
         window.navigationBarColor = 0xFF20252B.toInt()
 
@@ -59,7 +63,7 @@ class MainActivity : Activity() {
         }
         root.addView(title)
         root.addView(text("Mean Well DCL-02  •  Modbus TCP", 14f))
-        lampLabel = text("Светильник: A1  |  Шина A, адрес 1", 18f, true)
+        lampLabel = text("Светильник: ${lampName()}  |  Шина B, адрес 3", 18f, true)
         root.addView(lampLabel)
         val prefs = getPreferences(Context.MODE_PRIVATE)
         lampBus = prefs.getInt("lampBus", 1).coerceIn(1, 2)
