@@ -17,8 +17,11 @@ class MainActivity : Activity() {
     private var host = "192.168.100.176"
     private val port = 502
     private val unitId = 0xFF
-    private val lampBus = 1
-    private val lampAddress = 1
+    private var lampBus = 1
+    private var lampAddress = 1
+    private lateinit var busSpinner: Spinner
+    private lateinit var addressSpinner: Spinner
+    private lateinit var lampLabel: TextView
     private val tx = AtomicInteger(1)
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var levelLabel: TextView
@@ -51,7 +54,38 @@ class MainActivity : Activity() {
         }
         root.addView(title)
         root.addView(text("Mean Well DCL-02  •  Modbus TCP", 14f))
-        root.addView(text("Светильник: A1  |  Шина A, адрес 1", 18f, true))
+        lampLabel = text("Светильник: A1  |  Шина A, адрес 1", 18f, true)
+        root.addView(lampLabel)
+        val prefs = getPreferences(Context.MODE_PRIVATE)
+        lampBus = prefs.getInt("lampBus", 1).coerceIn(1, 2)
+        lampAddress = prefs.getInt("lampAddress", 1).coerceIn(0, 63)
+        val targetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        busSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Шина A", "Шина B"))
+            setSelection(lampBus - 1)
+        }
+        addressSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, (0..63).map { "Адрес $it" })
+            setSelection(lampAddress)
+        }
+        targetRow.addView(busSpinner, LinearLayout.LayoutParams(0, dp(54), 1f))
+        targetRow.addView(addressSpinner, LinearLayout.LayoutParams(0, dp(54), 1f))
+        root.addView(targetRow)
+        root.addView(actionButton("ПРИМЕНИТЬ СВЕТИЛЬНИК", false) {
+            if (step in steps.indices || busy) {
+                busSpinner.setSelection(lampBus - 1)
+                addressSpinner.setSelection(lampAddress)
+                Toast.makeText(this, "Завершите тест перед сменой светильника", Toast.LENGTH_SHORT).show()
+            } else {
+                lampBus = busSpinner.selectedItemPosition + 1
+                lampAddress = addressSpinner.selectedItemPosition
+                prefs.edit().putInt("lampBus", lampBus).putInt("lampAddress", lampAddress).apply()
+                lampLabel.text = "Светильник: ${lampName()}  |  Шина ${if (lampBus == 1) "A" else "B"}, адрес $lampAddress"
+                statusLabel.text = "Состояние: не прочитано"
+                append("Выбран светильник: ${lampName()}")
+            }
+        })
+        lampLabel.text = "Светильник: ${lampName()}  |  Шина ${if (lampBus == 1) "A" else "B"}, адрес $lampAddress"
         val hostField = EditText(this).apply {
             setText(host)
             hint = "IP-адрес контроллера"
@@ -100,7 +134,7 @@ class MainActivity : Activity() {
             if (!busy) {
                 step = 0
                 logView.text = ""
-                append("=== НОВЫЙ ТЕСТ A1 | IP: $host:$port | Unit ID: $unitId | 30 шагов ===")
+                append("=== НОВЫЙ ТЕСТ ${lampName()} | IP: $host:$port | Unit ID: $unitId | 30 шагов ===")
                 refreshTest()
             }
         })
@@ -163,7 +197,7 @@ class MainActivity : Activity() {
         val request = statusRequest(id)
         val response = ModbusTcp(host, port).exchange(request)
         val status = parseStatus(response, id)
-        runOnUiThread { statusLabel.text = "Состояние A1: ${if (status) "ВКЛ" else "ВЫКЛ"}" }
+        runOnUiThread { statusLabel.text = "Состояние ${lampName()}: ${if (status) "ВКЛ" else "ВЫКЛ"}" }
         append("\nЧТЕНИЕ СОСТОЯНИЯ FC23\nTX: ${request.hex()}\nRX: ${response.hex()}\nРезультат: ${if (status) "ВКЛ" else "ВЫКЛ"}")
     }
 
@@ -209,7 +243,7 @@ class MainActivity : Activity() {
         require((reply[7].toInt() and 0xFF) == 0x17) { "FC23: неверный код функции" }
         require((reply[12].toInt() and 0xFF) == 1) { "FC23: контроллер вернул ошибку" }
         require((reply[10].toInt() and 0xFF) == lampBus && (reply[11].toInt() and 0xFF) == lampAddress) {
-            "FC23: ответ не от A1"
+            "FC23: ответ не от ${lampName()}"
         }
         return ((reply[13].toInt() and 0xFF) and 0x04) != 0
     }
@@ -263,6 +297,8 @@ class MainActivity : Activity() {
             runOnUiThread { done(ok) }
         }
     }
+
+    private fun lampName() = "${if (lampBus == 1) "A" else "B"}$lampAddress"
 
     private fun isIpv4(value: String): Boolean {
         val parts = value.split('.')
