@@ -379,8 +379,6 @@ class MainActivity : Activity() {
         if (busy || step !in steps.indices) return
         val current = step
         val value = steps[current]
-        busy = true
-        refreshTest()
         append("\\n=== ШАГ %02d/30: %s ===".format(current + 1, stepName(value)))
         val done: (Boolean) -> Unit = { ok ->
             busy = false
@@ -392,6 +390,7 @@ class MainActivity : Activity() {
             refreshTest()
         }
         if (value >= 0) sendLevel(value, done) else sendOnOff(value == -2, done)
+        refreshTest()
     }
 
     private fun runTask(name: String, done: (Boolean) -> Unit = {}, task: (String) -> Unit) {
