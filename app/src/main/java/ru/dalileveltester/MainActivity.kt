@@ -2,6 +2,9 @@ package ru.dalileveltester
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.*
@@ -11,7 +14,7 @@ import kotlin.math.log10
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
-    private val host = "192.168.100.176"
+    private var host = "192.168.100.176"
     private val port = 502
     private val unitId = 0xFF
     private val lampBus = 1
@@ -25,6 +28,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        host = getPreferences(Context.MODE_PRIVATE).getString("host", host) ?: host
         window.statusBarColor = 0xFF20252B.toInt()
         window.navigationBarColor = 0xFF20252B.toInt()
 
@@ -42,7 +46,26 @@ class MainActivity : Activity() {
         root.addView(title)
         root.addView(text("Mean Well DCL-02  •  Modbus TCP", 14f))
         root.addView(text("Светильник: A1  |  Шина A, адрес 1", 18f, true))
-        root.addView(text("Контроллер: $host:$port  |  Unit ID: 255", 14f))
+        val hostField = EditText(this).apply {
+            setText(host)
+            hint = "IP-адрес контроллера"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            isSingleLine = true
+        }
+        root.addView(text("Контроллер • порт $port • Unit ID: 255", 14f))
+        root.addView(hostField)
+        root.addView(actionButton("ПРИМЕНИТЬ IP", false) {
+            val value = hostField.text.toString().trim()
+            if (!isIpv4(value)) {
+                Toast.makeText(this, "Введите корректный IPv4", Toast.LENGTH_SHORT).show()
+            } else {
+                host = value
+                getPreferences(Context.MODE_PRIVATE).edit().putString("host", value).apply()
+                statusLabel.text = "Состояние: не прочитано"
+                append("Контроллер: $value:$port")
+                Toast.makeText(this, "IP сохранён", Toast.LENGTH_SHORT).show()
+            }
+        })
 
         statusLabel = text("Состояние: не прочитано", 18f, true)
         statusLabel.setPadding(0, 18, 0, 10)
@@ -74,6 +97,9 @@ class MainActivity : Activity() {
         root.addView(onOff)
         root.addView(actionButton("ПРОЧИТАТЬ СОСТОЯНИЕ", false) { readStatus() })
         root.addView(text("Журнал обмена Modbus TCP", 16f, true).apply { setPadding(0, 18, 0, 8) })
+        root.addView(actionButton("КОПИРОВАТЬ ЖУРНАЛ", false) {
+            copyLog(logView.text.toString())
+        })
 
         logView = TextView(this).apply {
             textSize = 12f
@@ -83,22 +109,26 @@ class MainActivity : Activity() {
             setBackgroundColor(0xFFFFFFFF.toInt())
             text = "Готов к тестированию. Команда уровня использует FC16, feature=2.\n"
         }
+        logView.setOnLongClickListener {
+            copyLog(logView.text.toString())
+            true
+        }
         val scroll = ScrollView(this).apply { addView(logView) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
-    private fun sendLevel(percent: Int) = runTask("Уровень $percent%") {
+    private fun sendLevel(percent: Int) = runTask("Уровень $percent%") { host ->
         val value = daliLevel(percent)
         val id = nextTx()
         val request = writeRequest(id, feature = 2, value = value)
         val response = ModbusTcp(host, port).exchange(request)
         val accepted = verifyWrite(response, id)
         append("\nУРОВЕНЬ $percent% → DALI byte=$value\nTX: ${request.hex()}\nRX: ${response.hex()}\n$accepted")
-        if (accepted) readStatusInWorker()
+        if (accepted) readStatusInWorker(host)
     }
 
-    private fun sendOnOff(on: Boolean) = runTask(if (on) "Команда ВКЛ" else "Команда ВЫКЛ") {
+    private fun sendOnOff(on: Boolean) = runTask(if (on) "Команда ВКЛ" else "Команда ВЫКЛ") { host ->
         val id = nextTx()
         val request = writeRequest(id, feature = 1, value = if (on) 1 else 0)
         val response = ModbusTcp(host, port).exchange(request)
@@ -107,9 +137,9 @@ class MainActivity : Activity() {
         if (accepted) readStatusInWorker()
     }
 
-    private fun readStatus() = runTask("Чтение состояния") { readStatusInWorker() }
+    private fun readStatus() = runTask("Чтение состояния") { host -> readStatusInWorker(host) }
 
-    private fun readStatusInWorker() {
+    private fun readStatusInWorker(host: String) {
         val id = nextTx()
         val request = statusRequest(id)
         val response = ModbusTcp(host, port).exchange(request)
@@ -173,13 +203,28 @@ class MainActivity : Activity() {
             .roundToInt().coerceIn(1, 254)
     }
 
-    private fun runTask(name: String, task: () -> Unit) {
+    private fun runTask(name: String, task: (String) -> Unit) {
+        val target = host
         append("\n\n$name: выполняется…")
         worker.execute {
-            try { task() } catch (e: Exception) {
+            try { task(target) } catch (e: Exception) {
                 append("\nОШИБКА: ${e.message ?: e.javaClass.simpleName}")
             }
         }
+    }
+
+    private fun isIpv4(value: String): Boolean {
+        val parts = value.split('.')
+        return parts.size == 4 && parts.all {
+            it.isNotEmpty() && it.all { c -> c in '0'..'9' } &&
+                (it.length == 1 || it[0] != '0') && (it.toIntOrNull() ?: -1) in 0..255
+        }
+    }
+
+    private fun copyLog(value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("DALI Tester", value))
+        Toast.makeText(this, "Журнал скопирован", Toast.LENGTH_SHORT).show()
     }
 
     private fun append(message: String) {
