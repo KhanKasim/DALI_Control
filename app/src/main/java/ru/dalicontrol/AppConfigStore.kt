@@ -44,7 +44,9 @@ data class ImportedAppConfig(
     val lamps: List<LampConfig>,
     val groups: List<GroupConfig>,
     val relays: List<RelayConfig> = (1..4).map { RelayConfig(it, "K$it") },
-    val scenes: List<SceneConfig> = emptyList()
+    val scenes: List<SceneConfig> = emptyList(),
+    val projectorHost: String = "192.168.0.3",
+    val projectorPort: Int = 80
 )
 
 class AppConfigStore(context: Context) {
@@ -210,6 +212,7 @@ class AppConfigStore(context: Context) {
                 put("showOnHome", lamp.showOnHome)
             })
         }
+        root.put("projector", JSONObject().put("host", projectorHost()).put("port", projectorPort()))
         root.put("lamps", lampArray)
         val groupArray = JSONArray()
         groups.forEach { group ->
@@ -339,12 +342,28 @@ class AppConfigStore(context: Context) {
                 importedScenes.add(SceneConfig(id, name, levels, relayStates, item.optBoolean("showOnHome", false)))
             }
         }
-        return ImportedAppConfig(host, port, normalizedLamps, importedGroups, normalizedRelays, importedScenes)
+        val projector = root.optJSONObject("projector")
+        val ph = projector?.optString("host", "192.168.0.3")?.trim() ?: "192.168.0.3"
+        val pp = projector?.optInt("port", 80) ?: 80
+        require(validProjectorHost(ph) && pp in 1..65535) { "Некорректный адрес проектора." }
+        return ImportedAppConfig(host, port, normalizedLamps, importedGroups, normalizedRelays, importedScenes, ph, pp)
     }
 
     fun applyConfig(config: ImportedAppConfig) {
         save(config.lamps, config.groups, config.relays, config.scenes)
         saveConnection(config.host, config.port)
+        saveProjector(config.projectorHost, config.projectorPort)
+    }
+
+    fun projectorHost(): String = prefs.getString("projectorHost", "192.168.0.3") ?: "192.168.0.3"
+    fun projectorPort(): Int = prefs.getInt("projectorPort", 80)
+    fun validProjectorHost(host: String): Boolean {
+        val parts = host.split(".")
+        return parts.size == 4 && parts.all { it.toIntOrNull()?.let { n -> n in 0..255 } == true }
+    }
+    fun saveProjector(host: String, port: Int) {
+        require(validProjectorHost(host) && port in 1..65535)
+        prefs.edit().putString("projectorHost", host).putInt("projectorPort", port).apply()
     }
 
     fun host(): String = prefs.getString("host", "192.168.100.176") ?: "192.168.100.176"
