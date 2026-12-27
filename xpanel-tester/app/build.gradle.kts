@@ -1,4 +1,4 @@
 plugins { id("com.android.application") }
 android { namespace = "ru.dalicontrol.xpaneltester"; compileSdk = 35
- defaultConfig { applicationId = "ru.dalicontrol.xpaneltester"; minSdk = 24; targetSdk = 35; versionCode = 7; versionName = "0.1.6" }
+ defaultConfig { applicationId = "ru.dalicontrol.xpaneltester"; minSdk = 24; targetSdk = 35; versionCode = 8; versionName = "0.1.7" }
 }
