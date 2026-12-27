@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
  LinearLayout actions=new LinearLayout(this);root.addView(actions);
  Switch js=new Switch(this);js.setText("JavaScript (осторожно)");js.setTextColor(Color.WHITE);js.setChecked(false);actions.addView(js);js.setOnCheckedChangeListener((v,on)->{web.stopLoading();web.getSettings().setJavaScriptEnabled(on);web.getSettings().setDomStorageEnabled(on);log("JavaScript и DOM storage: "+(on?"ВКЛ":"ВЫКЛ")+"; откройте страницу заново");});
  actions.addView(button("Диагностика DOM",()->diagnose()));
+ actions.addView(button("Проверить SWF",()->probeSwf()));
  actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
  actions.addView(button("Скопировать журнал",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("XPanel Tester",fullLog.toString()));Toast.makeText(this,"Скопировано",0).show();}));
  actions.addView(button("Очистить журнал",()->{fullLog.setLength(0);journal.setText("");}));
@@ -47,6 +48,18 @@ public class MainActivity extends Activity {
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
  android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.4; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ }
+ void probeSwf(){
+ String base=web.getUrl(); if(base==null||origin.isEmpty()||!base.startsWith(origin+"/")){log("SWF: сначала откройте страницу контроллера");return;}
+ new Thread(()->{java.net.HttpURLConnection c=null;String result;try{
+ java.net.URL u=new java.net.URL(new java.net.URL(base),"container.swf?versionNum=2.08.05.00");
+ if(!origin.equals(u.getProtocol()+"://"+u.getAuthority()))throw new Exception("Другой адрес запрещён");
+ c=(java.net.HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);c.setRequestMethod("GET");int code=c.getResponseCode();
+ String sig="";if(code==200){try(java.io.InputStream in=c.getInputStream()){byte[] b=new byte[3];int n=0,k;while(n<3&&(k=in.read(b,n,3-n))>0)n+=k;for(int i=0;i<n;i++)sig+=String.format(Locale.US,"%02X ",b[i]&255);}}
+ result="SWF GET "+u.getPath()+" HTTP "+code+"; Content-Type="+c.getContentType()+"; Content-Length="+c.getHeaderField("Content-Length")+"; первые байты HEX="+sig;
+ }catch(Exception e){result="SWF ошибка: "+e.getClass().getSimpleName()+" "+e.getMessage();}finally{if(c!=null)c.disconnect();}
+ String line=result;runOnUiThread(()->log(line));
+ }).start();
  }
  void diagnose(){
  if(!web.getSettings().getJavaScriptEnabled()){log("Диагностика DOM: сначала включите JavaScript и откройте страницу");return;}
