@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
  journal=label("");journal.setTextSize(12);journal.setMaxLines(5);root.addView(journal);
  LinearLayout actions=new LinearLayout(this);root.addView(actions);
  Switch js=new Switch(this);js.setText("JavaScript (осторожно)");js.setTextColor(Color.WHITE);js.setChecked(false);actions.addView(js);js.setOnCheckedChangeListener((v,on)->{web.stopLoading();web.getSettings().setJavaScriptEnabled(on);web.getSettings().setDomStorageEnabled(on);log("JavaScript и DOM storage: "+(on?"ВКЛ":"ВЫКЛ")+"; откройте страницу заново");});
+ actions.addView(button("Диагностика DOM",()->diagnose()));
  actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
  actions.addView(button("Скопировать журнал",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("XPanel Tester",fullLog.toString()));Toast.makeText(this,"Скопировано",0).show();}));
  actions.addView(button("Очистить журнал",()->{fullLog.setLength(0);journal.setText("");}));
@@ -45,7 +46,14 @@ public class MainActivity extends Activity {
  @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
- android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.2; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.3; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ }
+ void diagnose(){
+ if(!web.getSettings().getJavaScriptEnabled()){log("Диагностика DOM: сначала включите JavaScript и откройте страницу");return;}
+ if(!web.getUrl().startsWith(origin+"/")||origin.isEmpty()){log("Диагностика DOM: нет открытой страницы контроллера");return;}
+ String script="(()=>{const d=document, out=[]; const clip=(s,n=180)=>String(s||'').replace(/\\s+/g,' ').slice(0,n); const nodes=(q)=>Array.from(d.querySelectorAll(q)); out.push('DOM title='+d.title+'; HTML chars='+(d.documentElement?d.documentElement.outerHTML.length:0)); for(const q of ['script','iframe','object','embed','applet']){const a=nodes(q);out.push(q+' count='+a.length);a.slice(0,20).forEach((e,i)=>{const src=e.getAttribute('src')||e.getAttribute('data')||'';out.push(q+'['+i+'] type='+clip(e.getAttribute('type'))+' src='+clip(src)+' classid='+clip(e.getAttribute('classid'))+' size='+e.getBoundingClientRect().width+'x'+e.getBoundingClientRect().height);});} const all=nodes('body *');const vis=all.filter(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0;});out.push('body elements='+all.length+' visible='+vis.length);out.push('visible text='+clip(d.body?d.body.innerText:'',240));return out.join('\\n');})()";
+ log("DOM диагностика (только чтение):");
+ web.evaluateJavascript(script,result->{try{String decoded=new org.json.JSONArray("["+result+"]").optString(0,"Нет результата");for(String line:decoded.split("\\n"))log(line);}catch(Exception e){log("DOM результат: "+result);}});
  }
  void open(){String h=host.getText().toString().trim();String p=path.getText().toString().trim();if(!h.matches("[0-9.]+")||!h.contains(".")||p.contains("?")||p.contains("#")||p.contains("@")||p.contains("\\")||p.contains(":")){log("Введите IPv4 и обычный путь без параметров");return;}String[] a=h.split("\\.");if(a.length!=4){log("Некорректный IPv4");return;}try{for(String x:a)if(Integer.parseInt(x)>255||Integer.parseInt(x)<0)throw new Exception();}catch(Exception e){log("Некорректный IPv4");return;}if(!p.startsWith("/"))p="/"+p;origin="http://"+h;web.loadUrl(origin+p);log("Запрос GET: "+origin+p);}
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
