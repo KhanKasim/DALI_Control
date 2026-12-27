@@ -43,3 +43,4 @@ jobs:
           name: XPanel-Tester-v0.2.0
           path: xpanel-artifact/XPanel-Tester-v0.2.0.apk
           if-no-files-found: error
+          retention-days: 7
