@@ -20,15 +20,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p xpanel-tester/app/src/main/assets/ruffle
-          npm pack @ruffle-rs/ruffle@0.1.0 --pack-destination "$RUNNER_TEMP"
-          ARCHIVE=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'ruffle-rs-ruffle-0.1.0.tgz' -print -quit)
+          npm pack @ruffle-rs/ruffle@0.8.0 --pack-destination "$RUNNER_TEMP"
+          ARCHIVE=$(find "$RUNNER_TEMP" -maxdepth 1 -name 'ruffle-rs-ruffle-0.8.0.tgz' -print -quit)
           test -n "$ARCHIVE"
           tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP"
-          node -e "const p=require(process.argv[1]); if(p.version!=='0.1.0')process.exit(1)" "$RUNNER_TEMP/package/package.json"
+          node -e "const p=require(process.argv[1]); if(p.version!=='0.8.0')process.exit(1)" "$RUNNER_TEMP/package/package.json"
           cp -a "$RUNNER_TEMP/package/." xpanel-tester/app/src/main/assets/ruffle/
           test -s xpanel-tester/app/src/main/assets/ruffle/ruffle.js
           find xpanel-tester/app/src/main/assets/ruffle -name '*.wasm' | grep -q .
-          echo "Ruffle 0.1.0 bundled"
+          echo "Ruffle 0.8.0 bundled"
       - run: gradle -p xpanel-tester :app:assembleDebug
       - name: Verify APK signature and metadata
         run: |
