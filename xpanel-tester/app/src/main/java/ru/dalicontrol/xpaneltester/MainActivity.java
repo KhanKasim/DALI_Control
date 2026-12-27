@@ -15,7 +15,7 @@ import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
- EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin=""; StringBuilder fullLog=new StringBuilder();
+ EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin=""; volatile boolean flashMode=false; volatile String flashBase=""; StringBuilder fullLog=new StringBuilder();
  void log(String s){fullLog.append(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())).append("  ").append(s).append("\n"); String[] lines=fullLog.toString().split("\n"); StringBuilder tail=new StringBuilder(); for(int i=Math.max(0,lines.length-5);i<lines.length;i++)tail.append(lines[i]).append("\n"); journal.setText(tail.toString());}
  TextView label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(Color.WHITE);return t;}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());return b;}
@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
  LinearLayout bar=new LinearLayout(this);root.addView(bar);
  host=new EditText(this);host.setSingleLine(true);host.setText("192.168.0.2");host.setTextColor(Color.WHITE);bar.addView(host,new LinearLayout.LayoutParams(0,-2,1));
  path=new EditText(this);path.setSingleLine(true);path.setText("/setup");path.setTextColor(Color.WHITE);bar.addView(path,new LinearLayout.LayoutParams(0,-2,1));
- bar.addView(button("Открыть",()->open()));bar.addView(button("XPanel",()->{path.setText("/XPanel/");open();}));bar.addView(button("Очистить",()->{web.stopLoading();web.loadUrl("about:blank");log("Экран очищен");}));
+ bar.addView(button("Открыть",()->open()));bar.addView(button("Запустить Flash",()->startFlash()));bar.addView(button("XPanel",()->{path.setText("/XPanel/");open();}));bar.addView(button("Очистить",()->{flashMode=false;web.stopLoading();web.loadUrl("about:blank");log("Экран очищен");}));
  status=label("Готов. Только просмотр страниц, без автоматических команд.");root.addView(status);
  web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
  journal=label("");journal.setTextSize(12);journal.setMaxLines(5);root.addView(journal);
@@ -39,7 +39,8 @@ public class MainActivity extends Activity {
  web.setWebChromeClient(new WebChromeClient(){@Override public void onConsoleMessage(String m,int l,String src){log("Console: "+m+" ["+l+"] "+src);}
  @Override public void onReceivedTitle(WebView w,String t){log("Заголовок: "+t);}});
  web.setWebViewClient(new WebViewClient(){
- boolean allowed(Uri u){return origin.equals(u.getScheme()+"://"+u.getAuthority())||"about:blank".equals(u.toString());}
+ boolean allowed(Uri u){return "about:blank".equals(u.toString())||(flashMode?"https://appassets.androidplatform.net".equals(u.getScheme()+"://"+u.getAuthority()):origin.equals(u.getScheme()+"://"+u.getAuthority()));}
+ @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){if(!flashMode)return null;Uri u=r.getUrl();String local="https://appassets.androidplatform.net";if(!"GET".equals(r.getMethod())||!local.equals(u.getScheme()+"://"+u.getAuthority()))return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",null,new java.io.ByteArrayInputStream(new byte[0]));String p=u.getPath();try{if(p.startsWith("/assets/ruffle/")&&!p.contains("..")){String name=p.substring(9);String mime=name.endsWith(".wasm")?"application/wasm":name.endsWith(".js")?"text/javascript":"text/plain";return new WebResourceResponse(mime,"UTF-8",getAssets().open(name));}if(p.equals("/setup/container.swf")||p.equals("/setup/Dimensions.xml")||p.equals("/setup/ssl.xml")){java.net.URL remote=new java.net.URL(flashBase+p.substring(7)+(u.getQuery()==null?"":"?"+u.getQuery()));java.net.HttpURLConnection c=(java.net.HttpURLConnection)remote.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);int code=c.getResponseCode();if(code!=200){c.disconnect();throw new java.io.IOException("HTTP "+code);}java.io.ByteArrayOutputStream b=new java.io.ByteArrayOutputStream();try(java.io.InputStream in=c.getInputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(b.size()+n>8*1024*1024)throw new java.io.IOException("Resource too large");b.write(buf,0,n);}}finally{c.disconnect();}runOnUiThread(()->log("Flash ресурс: "+p+" "+b.size()+" байт"));return new WebResourceResponse(p.endsWith(".xml")?"application/xml":"application/x-shockwave-flash",null,new java.io.ByteArrayInputStream(b.toByteArray()));}}catch(Exception e){runOnUiThread(()->log("Flash ресурс ошибка: "+p+" "+e.getMessage()));}return new WebResourceResponse("text/plain","UTF-8",404,"Not found",null,new java.io.ByteArrayInputStream(new byte[0]));}
  @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(!allowed(r.getUrl())){log("Заблокирован переход: "+r.getUrl());return true;}return false;}
  @Override public void onPageStarted(WebView w,String u,android.graphics.Bitmap f){status.setText("Загрузка: "+u);log("Старт: "+u);}
  @Override public void onPageFinished(WebView w,String u){status.setText("Завершено: "+u);log("Завершено: "+u);}
@@ -47,7 +48,7 @@ public class MainActivity extends Activity {
  @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
- android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.4; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.5; JS выключен");if(p!=null)log("WebView "+p.versionName);
  }
  void probeSwf(){
  String base=web.getUrl(); if(base==null||origin.isEmpty()||!base.startsWith(origin+"/")){log("SWF: сначала откройте страницу контроллера");return;}
@@ -68,6 +69,7 @@ public class MainActivity extends Activity {
  log("DOM диагностика (только чтение):");
  web.evaluateJavascript(script,result->{try{String decoded=new org.json.JSONArray("["+result+"]").optString(0,"Нет результата");for(String line:decoded.split("\\n"))log(line);}catch(Exception e){log("DOM результат: "+result);}});
  }
- void open(){String h=host.getText().toString().trim();String p=path.getText().toString().trim();if(!h.matches("[0-9.]+")||!h.contains(".")||p.contains("?")||p.contains("#")||p.contains("@")||p.contains("\\")||p.contains(":")){log("Введите IPv4 и обычный путь без параметров");return;}String[] a=h.split("\\.");if(a.length!=4){log("Некорректный IPv4");return;}try{for(String x:a)if(Integer.parseInt(x)>255||Integer.parseInt(x)<0)throw new Exception();}catch(Exception e){log("Некорректный IPv4");return;}if(!p.startsWith("/"))p="/"+p;origin="http://"+h;web.loadUrl(origin+p);log("Запрос GET: "+origin+p);}
+ void startFlash(){String h=host.getText().toString().trim();String[] a=h.split("\\.");try{if(a.length!=4)throw new Exception();for(String x:a)if(Integer.parseInt(x)<0||Integer.parseInt(x)>255)throw new Exception();}catch(Exception e){log("Flash: некорректный IPv4");return;}origin="http://"+h;flashBase=origin+"/setup/";flashMode=true;web.stopLoading();web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(false);web.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);web.loadUrl("https://appassets.androidplatform.net/assets/ruffle/player.html");log("Flash: локальный Ruffle; SWF "+flashBase+"container.swf; сокеты и команды не включены");}
+ void open(){flashMode=false;String h=host.getText().toString().trim();String p=path.getText().toString().trim();if(!h.matches("[0-9.]+")||!h.contains(".")||p.contains("?")||p.contains("#")||p.contains("@")||p.contains("\\")||p.contains(":")){log("Введите IPv4 и обычный путь без параметров");return;}String[] a=h.split("\\.");if(a.length!=4){log("Некорректный IPv4");return;}try{for(String x:a)if(Integer.parseInt(x)>255||Integer.parseInt(x)<0)throw new Exception();}catch(Exception e){log("Некорректный IPv4");return;}if(!p.startsWith("/"))p="/"+p;origin="http://"+h;web.loadUrl(origin+p);log("Запрос GET: "+origin+p);}
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
 }
