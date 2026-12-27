@@ -29,21 +29,23 @@ public class MainActivity extends Activity {
  web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
  journal=label("");journal.setTextSize(12);journal.setMaxLines(5);root.addView(journal);
  LinearLayout actions=new LinearLayout(this);root.addView(actions);
+ Switch js=new Switch(this);js.setText("JavaScript (осторожно)");js.setTextColor(Color.WHITE);js.setChecked(false);actions.addView(js);js.setOnCheckedChangeListener((v,on)->{web.stopLoading();web.getSettings().setJavaScriptEnabled(on);web.getSettings().setDomStorageEnabled(on);log("JavaScript и DOM storage: "+(on?"ВКЛ":"ВЫКЛ")+"; откройте страницу заново");});
  actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
  actions.addView(button("Скопировать журнал",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("XPanel Tester",fullLog.toString()));Toast.makeText(this,"Скопировано",0).show();}));
  actions.addView(button("Очистить журнал",()->{fullLog.setLength(0);journal.setText("");}));
  WebSettings s=web.getSettings();s.setJavaScriptEnabled(false);s.setDomStorageEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);
- web.setWebChromeClient(new WebChromeClient(){@Override public void onConsoleMessage(String m,int l,String src){log("Console: "+m+" ["+l+"]");}});
+ web.setWebChromeClient(new WebChromeClient(){@Override public void onConsoleMessage(String m,int l,String src){log("Console: "+m+" ["+l+"] "+src);}
+ @Override public void onReceivedTitle(WebView w,String t){log("Заголовок: "+t);}});
  web.setWebViewClient(new WebViewClient(){
  boolean allowed(Uri u){return origin.equals(u.getScheme()+"://"+u.getAuthority())||"about:blank".equals(u.toString());}
  @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(!allowed(r.getUrl())){log("Заблокирован переход: "+r.getUrl());return true;}return false;}
  @Override public void onPageStarted(WebView w,String u,android.graphics.Bitmap f){status.setText("Загрузка: "+u);log("Старт: "+u);}
  @Override public void onPageFinished(WebView w,String u){status.setText("Завершено: "+u);log("Завершено: "+u);}
- @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()){status.setText("Ошибка: "+e.getDescription());log("Ошибка: "+e.getDescription());}}
- @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame())log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
+ @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())status.setText("Ошибка: "+e.getDescription());log("Ошибка ресурса: "+e.getErrorCode()+" "+e.getDescription()+" "+r.getUrl());}
+ @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
- android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.1; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.1.2; JS выключен");if(p!=null)log("WebView "+p.versionName);
  }
  void open(){String h=host.getText().toString().trim();String p=path.getText().toString().trim();if(!h.matches("[0-9.]+")||!h.contains(".")||p.contains("?")||p.contains("#")||p.contains("@")||p.contains("\\")||p.contains(":")){log("Введите IPv4 и обычный путь без параметров");return;}String[] a=h.split("\\.");if(a.length!=4){log("Некорректный IPv4");return;}try{for(String x:a)if(Integer.parseInt(x)>255||Integer.parseInt(x)<0)throw new Exception();}catch(Exception e){log("Некорректный IPv4");return;}if(!p.startsWith("/"))p="/"+p;origin="http://"+h;web.loadUrl(origin+p);log("Запрос GET: "+origin+p);}
  @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
