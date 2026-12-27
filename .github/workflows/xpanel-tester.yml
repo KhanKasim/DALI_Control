@@ -1,0 +1,23 @@
+name: XPanel Tester
+on:
+  push:
+    branches: [test/xpanel-tester]
+    paths: ['xpanel-tester/**', '.github/workflows/xpanel-tester.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: gradle -p xpanel-tester :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XPanel-Tester-debug
+          path: xpanel-tester/app/build/outputs/apk/debug/*.apk

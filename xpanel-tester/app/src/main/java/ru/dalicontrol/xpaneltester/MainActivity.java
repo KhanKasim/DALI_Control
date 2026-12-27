@@ -1,0 +1,50 @@
+package ru.dalicontrol.xpaneltester;
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.net.Uri;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import android.graphics.Color;
+import android.provider.OpenableColumns;
+import android.database.Cursor;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+ EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin="";
+ void log(String s){journal.append(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+s+"\n");}
+ TextView label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(Color.WHITE);return t;}
+ Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());return b;}
+ public void onCreate(Bundle b){super.onCreate(b);
+ root=new LinearLayout(this);root.setOrientation(1);root.setPadding(12,8,12,8);root.setBackgroundColor(Color.rgb(28,32,38));setContentView(root);
+ LinearLayout bar=new LinearLayout(this);root.addView(bar);
+ host=new EditText(this);host.setSingleLine(true);host.setText("192.168.0.2");host.setTextColor(Color.WHITE);bar.addView(host,new LinearLayout.LayoutParams(0,-2,1));
+ path=new EditText(this);path.setSingleLine(true);path.setText("/setup");path.setTextColor(Color.WHITE);bar.addView(path,new LinearLayout.LayoutParams(0,-2,1));
+ bar.addView(button("Открыть",()->open()));bar.addView(button("XPanel",()->{path.setText("/XPanel/");open();}));bar.addView(button("Очистить",()->{web.stopLoading();web.loadUrl("about:blank");log("Экран очищен");}));
+ status=label("Готов. Только просмотр страниц, без автоматических команд.");root.addView(status);
+ web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+ journal=label("");journal.setTextSize(12);journal.setMaxLines(5);root.addView(journal);
+ LinearLayout actions=new LinearLayout(this);root.addView(actions);
+ actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=WebView.getCurrentWebViewPackage();log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
+ actions.addView(button("Скопировать журнал",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("XPanel Tester",journal.getText()));Toast.makeText(this,"Скопировано",0).show();}));
+ actions.addView(button("Очистить журнал",()->journal.setText("")));
+ WebSettings s=web.getSettings();s.setJavaScriptEnabled(false);s.setDomStorageEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);
+ web.setWebChromeClient(new WebChromeClient(){@Override public void onConsoleMessage(String m,int l,String src){log("Console: "+m+" ["+l+"]");}});
+ web.setWebViewClient(new WebViewClient(){
+ boolean allowed(Uri u){return origin.equals(u.getScheme()+"://"+u.getAuthority())||"about:blank".equals(u.toString());}
+ @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(!allowed(r.getUrl())){log("Заблокирован переход: "+r.getUrl());return true;}return false;}
+ @Override public void onPageStarted(WebView w,String u,android.graphics.Bitmap f){status.setText("Загрузка: "+u);log("Старт: "+u);}
+ @Override public void onPageFinished(WebView w,String u){status.setText("Завершено: "+u);log("Завершено: "+u);}
+ @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()){status.setText("Ошибка: "+e.getDescription());log("Ошибка: "+e.getDescription());}}
+ @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame())log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
+ @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
+ });
+ android.content.pm.PackageInfo p=WebView.getCurrentWebViewPackage();log("XPanel Tester 0.1.0; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ }
+ void open(){String h=host.getText().toString().trim();String p=path.getText().toString().trim();if(!h.matches("[0-9.]+")||!h.contains(".")||p.contains("?")||p.contains("#")||p.contains("@")||p.contains("\\")||p.contains(":")){log("Введите IPv4 и обычный путь без параметров");return;}String[] a=h.split("\\.");if(a.length!=4){log("Некорректный IPv4");return;}try{for(String x:a)if(Integer.parseInt(x)>255||Integer.parseInt(x)<0)throw new Exception();}catch(Exception e){log("Некорректный IPv4");return;}if(!p.startsWith("/"))p="/"+p;origin="http://"+h;web.loadUrl(origin+p);log("Запрос GET: "+origin+p);}
+ @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+}
