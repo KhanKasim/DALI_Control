@@ -17,7 +17,16 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - run: gradle -p xpanel-tester :app:assembleDebug
+      - name: Verify APK signature and metadata
+        run: |
+          APK=xpanel-tester/app/build/outputs/apk/debug/app-debug.apk
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$TOOLS/aapt" dump badging "$APK"
+          mkdir -p xpanel-artifact
+          cp "$APK" xpanel-artifact/XPanel-Tester-v0.1.1.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: XPanel-Tester-debug
-          path: xpanel-tester/app/build/outputs/apk/debug/*.apk
+          name: XPanel-Tester-v0.1.1
+          path: xpanel-artifact/XPanel-Tester-v0.1.1.apk
+          if-no-files-found: error
