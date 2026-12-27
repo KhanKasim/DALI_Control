@@ -15,8 +15,8 @@ import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
- EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin="";
- void log(String s){journal.append(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+s+"\n");}
+ EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin=""; StringBuilder fullLog=new StringBuilder();
+ void log(String s){fullLog.append(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())).append("  ").append(s).append("\n"); String[] lines=fullLog.toString().split("\n"); StringBuilder tail=new StringBuilder(); for(int i=Math.max(0,lines.length-5);i<lines.length;i++)tail.append(lines[i]).append("\n"); journal.setText(tail.toString());}
  TextView label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(Color.WHITE);return t;}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());return b;}
  public void onCreate(Bundle b){super.onCreate(b);
@@ -30,8 +30,8 @@ public class MainActivity extends Activity {
  journal=label("");journal.setTextSize(12);journal.setMaxLines(5);root.addView(journal);
  LinearLayout actions=new LinearLayout(this);root.addView(actions);
  actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=WebView.getCurrentWebViewPackage();log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
- actions.addView(button("Скопировать журнал",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("XPanel Tester",journal.getText()));Toast.makeText(this,"Скопировано",0).show();}));
- actions.addView(button("Очистить журнал",()->journal.setText("")));
+ actions.addView(button("Скопировать журнал",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("XPanel Tester",fullLog.toString()));Toast.makeText(this,"Скопировано",0).show();}));
+ actions.addView(button("Очистить журнал",()->{fullLog.setLength(0);journal.setText("");}));
  WebSettings s=web.getSettings();s.setJavaScriptEnabled(false);s.setDomStorageEnabled(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);
  web.setWebChromeClient(new WebChromeClient(){@Override public void onConsoleMessage(String m,int l,String src){log("Console: "+m+" ["+l+"]");}});
  web.setWebViewClient(new WebViewClient(){
