@@ -37,10 +37,10 @@ jobs:
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$TOOLS/aapt" dump badging "$APK"
           mkdir -p xpanel-artifact
-          cp "$APK" xpanel-artifact/XPanel-Tester-v0.2.0.apk
+          cp "$APK" xpanel-artifact/XPanel-Tester-v0.2.1.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: XPanel-Tester-v0.2.0
-          path: xpanel-artifact/XPanel-Tester-v0.2.0.apk
+          name: XPanel-Tester-v0.2.1
+          path: xpanel-artifact/XPanel-Tester-v0.2.1.apk
           if-no-files-found: error
           retention-days: 7
