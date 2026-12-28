@@ -15,7 +15,7 @@ import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
- EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin=""; volatile boolean flashMode=false; volatile String flashBase=""; StringBuilder fullLog=new StringBuilder();
+ EditText host,path; TextView status,journal; WebView web; LinearLayout root; String origin=""; volatile boolean flashMode=false; volatile String flashBase=""; StringBuilder fullLog=new StringBuilder(); static final int REQ_EXPORT_SWF=2301; String exportHost="";
  void log(String s){if(Looper.myLooper()!=Looper.getMainLooper()){runOnUiThread(()->log(s));return;}fullLog.append(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())).append("  ").append(s).append("\n"); String[] lines=fullLog.toString().split("\n"); StringBuilder tail=new StringBuilder(); for(int i=Math.max(0,lines.length-5);i<lines.length;i++)tail.append(lines[i]).append("\n"); journal.setText(tail.toString());}
  TextView label(String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(Color.WHITE);return t;}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());return b;}
@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
  actions.addView(button("TCP порты",()->probePorts()));
  actions.addView(button("Ruffle API",()->diagnoseRuffle()));
  actions.addView(button("Проверить SWF",()->probeSwf()));
+ actions.addView(button("Экспорт SWF",()->exportSwf()));
  actions.addView(button("Поиск конфигурации",()->probeConfig()));
  actions.addView(button("Состав ZIP",()->inspectZip()));
  actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
@@ -116,6 +117,41 @@ public class MainActivity extends Activity {
  result="SWF GET "+u.getPath()+" HTTP "+code+"; Content-Type="+c.getContentType()+"; Content-Length="+c.getHeaderField("Content-Length")+"; первые байты HEX="+sig;
  }catch(Exception e){result="SWF ошибка: "+e.getClass().getSimpleName()+" "+e.getMessage();}finally{if(c!=null)c.disconnect();}
  String line=result;runOnUiThread(()->log(line));
+ }).start();
+ }
+
+ void exportSwf(){
+ String h=host.getText().toString().trim();String[] a=h.split("\\\\.");try{if(a.length!=4)throw new Exception();for(String p:a)if(!p.matches("[0-9]+")||Integer.parseInt(p)>255)throw new Exception();}catch(Exception e){log("Экспорт SWF: некорректный IPv4");return;}
+ exportHost=h;
+ Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"XPanel-SWF-sources.zip");
+ try{startActivityForResult(i,REQ_EXPORT_SWF);}catch(Exception e){log("Экспорт SWF: не удалось открыть выбор файла: "+e.getMessage());}
+ }
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+ super.onActivityResult(requestCode,resultCode,data);
+ if(requestCode!=REQ_EXPORT_SWF)return;
+ if(resultCode!=RESULT_OK||data==null||data.getData()==null){log("Экспорт SWF отменён");return;}
+ Uri dest=data.getData();String h=exportHost;
+ log("Экспорт SWF: загружаю два исходных SWF только методом GET");
+ new Thread(()->{
+ java.net.HttpURLConnection c=null;
+ try{
+ java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();
+ java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(archive);
+ String[][] files={{"container.swf","/setup/container.swf?versionNum=2.08.05.00"},{"BaseObjectsRSL.swf","/setup/controls/BaseObjectsRSL.swf?ver=2.08.05.00"}};
+ for(String[] f:files){
+  java.net.URL u=new java.net.URL("http://"+h+f[1]);c=(java.net.HttpURLConnection)u.openConnection();c.setRequestMethod("GET");c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(10000);
+  int code=c.getResponseCode();if(code!=200)throw new java.io.IOException(f[0]+" HTTP "+code);
+  java.io.ByteArrayOutputStream file=new java.io.ByteArrayOutputStream();
+  try(java.io.InputStream in=c.getInputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(file.size()+n>8*1024*1024)throw new java.io.IOException(f[0]+" превышает 8 МиБ");file.write(b,0,n);}}
+  finally{c.disconnect();c=null;}
+  byte[] bytes=file.toByteArray();if(bytes.length<3||(bytes[0]!='F'&&bytes[0]!='C'&&bytes[0]!='Z'))throw new java.io.IOException(f[0]+": неверная сигнатура SWF");
+  z.putNextEntry(new java.util.zip.ZipEntry(f[0]));z.write(bytes);z.closeEntry();log("Экспорт: "+f[0]+"; "+bytes.length+" байт");
+ }
+ z.close();
+ try(java.io.OutputStream out=getContentResolver().openOutputStream(dest)){if(out==null)throw new java.io.IOException("Не удалось открыть выбранный файл");archive.writeTo(out);}
+ log("Экспорт SWF завершён: архив содержит container.swf и BaseObjectsRSL.swf");
+ }catch(Exception e){log("Экспорт SWF ошибка: "+e.getMessage());}
+ finally{if(c!=null)c.disconnect();}
  }).start();
  }
  void diagnose(){
