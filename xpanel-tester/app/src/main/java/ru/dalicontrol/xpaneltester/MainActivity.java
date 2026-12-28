@@ -31,6 +31,8 @@ public class MainActivity extends Activity {
  LinearLayout actions=new LinearLayout(this);root.addView(actions);
  Switch js=new Switch(this);js.setText("JavaScript (осторожно)");js.setTextColor(Color.WHITE);js.setChecked(false);actions.addView(js);js.setOnCheckedChangeListener((v,on)->{web.stopLoading();web.getSettings().setJavaScriptEnabled(on);web.getSettings().setDomStorageEnabled(on);log("JavaScript и DOM storage: "+(on?"ВКЛ":"ВЫКЛ")+"; откройте страницу заново");});
  actions.addView(button("Диагностика DOM",()->diagnose()));
+ actions.addView(button("TCP порты",()->probePorts()));
+ actions.addView(button("Ruffle API",()->diagnoseRuffle()));
  actions.addView(button("Проверить SWF",()->probeSwf()));
  actions.addView(button("Поиск конфигурации",()->probeConfig()));
  actions.addView(button("Состав ZIP",()->inspectZip()));
@@ -50,7 +52,7 @@ public class MainActivity extends Activity {
  @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
- android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.2.0; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.2.1; JS выключен");if(p!=null)log("WebView "+p.versionName);
  }
  WebResourceResponse routeCrestron(Uri u){
  String p=u.getEncodedPath(), q=u.getEncodedQuery();
@@ -92,6 +94,18 @@ public class MainActivity extends Activity {
  }catch(Exception e){log("Поиск "+p+" ошибка: "+e.getClass().getSimpleName());}finally{if(c!=null)c.disconnect();}}
  log("Поиск конфигурации завершён");}).start();
  }
+
+ void probePorts(){
+ String h=host.getText().toString().trim();String[] a=h.split("\\.");try{if(a.length!=4)throw new Exception();for(String p:a)if(!p.matches("[0-9]+")||Integer.parseInt(p)>255)throw new Exception();}catch(Exception e){log("TCP: некорректный IPv4");return;}
+ log("TCP: только connect/close; без отправки и чтения данных");
+ new Thread(()->{for(int port:new int[]{41794,41795}){long start=android.os.SystemClock.elapsedRealtime();try(java.net.Socket s=new java.net.Socket()){s.connect(new java.net.InetSocketAddress(h,port),3000);log("TCP "+port+": доступен; "+(android.os.SystemClock.elapsedRealtime()-start)+" мс");}catch(Exception e){log("TCP "+port+": "+e.getClass().getSimpleName()+"; "+(android.os.SystemClock.elapsedRealtime()-start)+" мс");}}}).start();
+ }
+ void diagnoseRuffle(){
+ if(!flashMode||web.getUrl()==null||!web.getUrl().startsWith("https://appassets.androidplatform.net/assets/ruffle/")){log("Ruffle API: сначала запустите Flash");return;}
+ String js="(()=>{const out=[];try{const api=window.RufflePlayer?.newest();out.push('Ruffle API: '+(api?'доступен':'не найден'));if(api){out.push('Ruffle version: '+String(api.version||'не указана'));out.push('createPlayer: '+typeof api.createPlayer);out.push('config socketProxy: '+JSON.stringify(window.RufflePlayer.config?.socketProxy||[]));}out.push('Flash SecureSocket: проверить по исходникам runtime; JS window.SecureSocket не является проверкой AVM2');}catch(e){out.push('Ruffle API error: '+String(e));}return out.join('\\n');})()";
+ web.evaluateJavascript(js,result->{try{String decoded=new org.json.JSONArray("["+result+"]").optString(0,"Нет результата");for(String line:decoded.split("\\n"))log(line);}catch(Exception e){log("Ruffle API: "+result);}});
+ }
+
  void probeSwf(){
  String base=web.getUrl(); if(base==null||origin.isEmpty()||!base.startsWith(origin+"/")){log("SWF: сначала откройте страницу контроллера");return;}
  new Thread(()->{java.net.HttpURLConnection c=null;String result;try{
