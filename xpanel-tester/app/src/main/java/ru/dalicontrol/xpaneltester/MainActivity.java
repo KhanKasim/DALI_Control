@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
  @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
- android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.2.1; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.2.2; JS выключен");if(p!=null)log("WebView "+p.versionName);
  }
  WebResourceResponse routeCrestron(Uri u){
  String p=u.getEncodedPath(), q=u.getEncodedQuery();
