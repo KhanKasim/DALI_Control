@@ -29,12 +29,12 @@ public class MainActivity extends Activity {
  web=new WebView(this);root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
  journal=label("");journal.setTextSize(12);journal.setMaxLines(5);root.addView(journal);
  LinearLayout actions=new LinearLayout(this);root.addView(actions);
+ LinearLayout exportBar=new LinearLayout(this);root.addView(exportBar);exportBar.addView(button("Экспорт SWF — сохранить два файла для анализа",()->exportSwf()));
  Switch js=new Switch(this);js.setText("JavaScript (осторожно)");js.setTextColor(Color.WHITE);js.setChecked(false);actions.addView(js);js.setOnCheckedChangeListener((v,on)->{web.stopLoading();web.getSettings().setJavaScriptEnabled(on);web.getSettings().setDomStorageEnabled(on);log("JavaScript и DOM storage: "+(on?"ВКЛ":"ВЫКЛ")+"; откройте страницу заново");});
  actions.addView(button("Диагностика DOM",()->diagnose()));
  actions.addView(button("TCP порты",()->probePorts()));
  actions.addView(button("Ruffle API",()->diagnoseRuffle()));
  actions.addView(button("Проверить SWF",()->probeSwf()));
- actions.addView(button("Экспорт SWF",()->exportSwf()));
  actions.addView(button("Поиск конфигурации",()->probeConfig()));
  actions.addView(button("Состав ZIP",()->inspectZip()));
  actions.addView(button("Версия WebView",()->{android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log(p==null?"Пакет WebView не определён":p.packageName+" "+p.versionName);}));
