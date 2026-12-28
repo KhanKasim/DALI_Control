@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
  @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){log("HTTP "+e.getStatusCode()+" "+r.getUrl());}
  @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){h.cancel();log("TLS ошибка; соединение отменено");}
  });
- android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.2.2; JS выключен");if(p!=null)log("WebView "+p.versionName);
+ android.content.pm.PackageInfo p=(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WebView.getCurrentWebViewPackage() : null);log("XPanel Tester 0.2.3; JS выключен");if(p!=null)log("WebView "+p.versionName);
  }
  WebResourceResponse routeCrestron(Uri u){
  String p=u.getEncodedPath(), q=u.getEncodedQuery();
@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
  }
 
  void exportSwf(){
- String h=host.getText().toString().trim();String[] a=h.split("\\\\.");try{if(a.length!=4)throw new Exception();for(String p:a)if(!p.matches("[0-9]+")||Integer.parseInt(p)>255)throw new Exception();}catch(Exception e){log("Экспорт SWF: некорректный IPv4");return;}
+ String h=host.getText().toString().trim();String[] a=h.split("\\.");try{if(a.length!=4)throw new Exception();for(String p:a)if(!p.matches("[0-9]+")||Integer.parseInt(p)>255)throw new Exception();}catch(Exception e){log("Экспорт SWF: некорректный IPv4");return;}
  exportHost=h;
  Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");i.putExtra(Intent.EXTRA_TITLE,"XPanel-SWF-sources.zip");
  try{startActivityForResult(i,REQ_EXPORT_SWF);}catch(Exception e){log("Экспорт SWF: не удалось открыть выбор файла: "+e.getMessage());}
